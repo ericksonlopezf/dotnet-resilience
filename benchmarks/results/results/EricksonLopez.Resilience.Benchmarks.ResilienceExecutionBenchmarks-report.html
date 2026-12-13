@@ -2,7 +2,7 @@
 <html lang='en'>
 <head>
 <meta charset='utf-8' />
-<title>EricksonLopez.Resilience.Benchmarks.ResilienceExecutionBenchmarks-20261206-094203</title>
+<title>EricksonLopez.Resilience.Benchmarks.ResilienceExecutionBenchmarks-20261213-151643</title>
 
 <style type="text/css">
 	table { border-collapse: collapse; display: block; width: 100%; overflow: auto; }
@@ -14,30 +14,30 @@
 <body>
 <pre><code>
 BenchmarkDotNet v0.15.8, Linux Ubuntu 26.04.1 LTS (Resolute Raccoon)
-AMD EPYC 9V74 3.64GHz, 1 CPU, 4 logical and 2 physical cores
+INTEL XEON PLATINUM 8573C 3.07GHz, 1 CPU, 4 logical and 2 physical cores
 .NET SDK 11.0.100
-  [Host]    : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
-  .NET 10.0 : .NET 10.0.15 (10.0.15, 10.0.1526.53008), X64 RyuJIT x86-64-v4
+  [Host]    : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
+  .NET 10.0 : .NET 10.0.16 (10.0.16, 10.0.1626.57010), X64 RyuJIT x86-64-v4
   .NET 9.0  : .NET 9.0.23 (9.0.23, 9.0.2326.52216), X64 RyuJIT x86-64-v4
   .NET 8.0  : .NET 8.0.34 (8.0.34, 8.0.3426.52217), X64 RyuJIT x86-64-v4
 </code></pre>
 <pre><code></code></pre>
 
 <table>
-<thead><tr><th>Method              </th><th>Job</th><th>Runtime</th><th>Mean</th><th>Error</th><th>StdDev</th><th>Ratio</th><th>RatioSD</th><th>Gen0</th><th>Allocated</th><th>Alloc Ratio</th>
+<thead><tr><th>Method              </th><th>Job</th><th>Runtime</th><th>Mean</th><th>Error</th><th>StdDev</th><th>Ratio</th><th>Gen0</th><th>Allocated</th><th>Alloc Ratio</th>
 </tr>
-</thead><tbody><tr><td>DirectPollyExecution</td><td>.NET 10.0</td><td>.NET 10.0</td><td>183.0 ns</td><td>0.29 ns</td><td>0.23 ns</td><td>0.86</td><td>0.00</td><td>-</td><td>-</td><td>NA</td>
-</tr><tr><td>DirectPollyExecution</td><td>.NET 9.0</td><td>.NET 9.0</td><td>186.1 ns</td><td>2.39 ns</td><td>2.23 ns</td><td>0.87</td><td>0.01</td><td>-</td><td>-</td><td>NA</td>
-</tr><tr><td>DirectPollyExecution</td><td>.NET 8.0</td><td>.NET 8.0</td><td>213.0 ns</td><td>0.85 ns</td><td>0.76 ns</td><td>1.00</td><td>0.00</td><td>-</td><td>-</td><td>NA</td>
-</tr><tr><td>EcosystemPipelineExecution</td><td>.NET 10.0</td><td>.NET 10.0</td><td>265.3 ns</td><td>2.11 ns</td><td>1.76 ns</td><td>1.25</td><td>0.01</td><td>0.0086</td><td>144 B</td><td>NA</td>
-</tr><tr><td>EcosystemPipelineExecution</td><td>.NET 9.0</td><td>.NET 9.0</td><td>329.4 ns</td><td>1.51 ns</td><td>1.41 ns</td><td>1.55</td><td>0.01</td><td>0.0086</td><td>144 B</td><td>NA</td>
-</tr><tr><td>EcosystemPipelineExecution</td><td>.NET 8.0</td><td>.NET 8.0</td><td>372.8 ns</td><td>0.36 ns</td><td>0.32 ns</td><td>1.75</td><td>0.01</td><td>0.0086</td><td>144 B</td><td>NA</td>
-</tr><tr><td>EcosystemExecutorExecution</td><td>.NET 10.0</td><td>.NET 10.0</td><td>379.9 ns</td><td>1.27 ns</td><td>1.06 ns</td><td>1.78</td><td>0.01</td><td>0.0086</td><td>144 B</td><td>NA</td>
-</tr><tr><td>ResultResilientExecution</td><td>.NET 10.0</td><td>.NET 10.0</td><td>385.3 ns</td><td>0.34 ns</td><td>0.28 ns</td><td>1.81</td><td>0.01</td><td>0.0086</td><td>144 B</td><td>NA</td>
-</tr><tr><td>ResultResilientExecution</td><td>.NET 9.0</td><td>.NET 9.0</td><td>457.1 ns</td><td>1.35 ns</td><td>1.26 ns</td><td>2.15</td><td>0.01</td><td>0.0086</td><td>144 B</td><td>NA</td>
-</tr><tr><td>EcosystemExecutorExecution</td><td>.NET 9.0</td><td>.NET 9.0</td><td>469.4 ns</td><td>0.97 ns</td><td>0.86 ns</td><td>2.20</td><td>0.01</td><td>0.0086</td><td>144 B</td><td>NA</td>
-</tr><tr><td>ResultResilientExecution</td><td>.NET 8.0</td><td>.NET 8.0</td><td>498.3 ns</td><td>1.77 ns</td><td>1.48 ns</td><td>2.34</td><td>0.01</td><td>0.0086</td><td>144 B</td><td>NA</td>
-</tr><tr><td>EcosystemExecutorExecution</td><td>.NET 8.0</td><td>.NET 8.0</td><td>507.0 ns</td><td>4.17 ns</td><td>3.90 ns</td><td>2.38</td><td>0.02</td><td>0.0086</td><td>144 B</td><td>NA</td>
+</thead><tbody><tr><td>DirectPollyExecution</td><td>.NET 10.0</td><td>.NET 10.0</td><td>207.9 ns</td><td>0.58 ns</td><td>0.48 ns</td><td>0.86</td><td>-</td><td>-</td><td>NA</td>
+</tr><tr><td>DirectPollyExecution</td><td>.NET 9.0</td><td>.NET 9.0</td><td>227.7 ns</td><td>0.23 ns</td><td>0.19 ns</td><td>0.94</td><td>-</td><td>-</td><td>NA</td>
+</tr><tr><td>DirectPollyExecution</td><td>.NET 8.0</td><td>.NET 8.0</td><td>241.8 ns</td><td>0.70 ns</td><td>0.65 ns</td><td>1.00</td><td>-</td><td>-</td><td>NA</td>
+</tr><tr><td>EcosystemPipelineExecution</td><td>.NET 10.0</td><td>.NET 10.0</td><td>308.8 ns</td><td>2.80 ns</td><td>2.49 ns</td><td>1.28</td><td>0.0014</td><td>144 B</td><td>NA</td>
+</tr><tr><td>EcosystemPipelineExecution</td><td>.NET 9.0</td><td>.NET 9.0</td><td>372.1 ns</td><td>1.72 ns</td><td>1.52 ns</td><td>1.54</td><td>0.0014</td><td>144 B</td><td>NA</td>
+</tr><tr><td>ResultResilientExecution</td><td>.NET 10.0</td><td>.NET 10.0</td><td>410.9 ns</td><td>1.30 ns</td><td>1.15 ns</td><td>1.70</td><td>0.0014</td><td>144 B</td><td>NA</td>
+</tr><tr><td>EcosystemPipelineExecution</td><td>.NET 8.0</td><td>.NET 8.0</td><td>425.8 ns</td><td>3.19 ns</td><td>2.99 ns</td><td>1.76</td><td>0.0014</td><td>144 B</td><td>NA</td>
+</tr><tr><td>EcosystemExecutorExecution</td><td>.NET 10.0</td><td>.NET 10.0</td><td>431.3 ns</td><td>1.92 ns</td><td>1.60 ns</td><td>1.78</td><td>0.0014</td><td>144 B</td><td>NA</td>
+</tr><tr><td>ResultResilientExecution</td><td>.NET 9.0</td><td>.NET 9.0</td><td>461.7 ns</td><td>1.49 ns</td><td>1.32 ns</td><td>1.91</td><td>0.0014</td><td>144 B</td><td>NA</td>
+</tr><tr><td>ResultResilientExecution</td><td>.NET 8.0</td><td>.NET 8.0</td><td>511.7 ns</td><td>1.81 ns</td><td>1.51 ns</td><td>2.12</td><td>0.0010</td><td>144 B</td><td>NA</td>
+</tr><tr><td>EcosystemExecutorExecution</td><td>.NET 8.0</td><td>.NET 8.0</td><td>583.2 ns</td><td>0.67 ns</td><td>0.56 ns</td><td>2.41</td><td>0.0010</td><td>144 B</td><td>NA</td>
+</tr><tr><td>EcosystemExecutorExecution</td><td>.NET 9.0</td><td>.NET 9.0</td><td>702.5 ns</td><td>3.24 ns</td><td>2.70 ns</td><td>2.91</td><td>0.0010</td><td>144 B</td><td>NA</td>
 </tr></tbody></table>
 </body>
 </html>
