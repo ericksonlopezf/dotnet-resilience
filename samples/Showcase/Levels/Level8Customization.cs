@@ -16,15 +16,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides customization demonstrations illustrating strongly-typed policies, custom error classifiers, and decoupled pipelines.
-/// </summary>
-public static class Level8Customization
+public sealed class Level8Customization : ILevel
 {
-    /// <summary>
-    /// Executes the customization resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 8;
+
+    public string Title => "Customization: Typed Policies, Custom Classifiers & Seam Replacement";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
     public static async ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");
@@ -56,12 +54,6 @@ public static class Level8Customization
         PollyResilienceRegistration.RegisterTypedPipeline<string>();
 
         var typedBuilder = new ResiliencePipelineBuilder<string>("CatalogSearchPipeline")
-            .AddTimeout(TimeSpan.FromSeconds(2))
-            .AddRetry(opt =>
-            {
-                opt.MaxRetryAttempts = 1;
-                opt.Delay = TimeSpan.FromMilliseconds(50);
-            })
             .AddFallback(opt =>
             {
                 opt.FallbackAction = ctx =>
@@ -69,6 +61,12 @@ public static class Level8Customization
                     Console.WriteLine($"    [Fallback Triggered] Generating cached fallback response for '{ctx.Context.OperationName}'...");
                     return ValueTask.FromResult("Cached Catalog Results [Offline Mode]");
                 };
+            })
+            .AddTimeout(TimeSpan.FromSeconds(2))
+            .AddRetry(opt =>
+            {
+                opt.MaxRetryAttempts = 1;
+                opt.Delay = TimeSpan.FromMilliseconds(50);
             });
 
         var typedPipeline = typedBuilder.Build();
@@ -122,6 +120,11 @@ public static class Level8Customization
 
         Console.WriteLine($" [✓] Typed passthrough pipeline result: {typedTestResult}");
 
+        // 4b-bis. Cached Typed Singleton via PassthroughResiliencePipeline.For<TResult>()
+        IResiliencePipeline<int> cachedPassthrough = PassthroughResiliencePipeline.For<int>();
+        var cachedResult = await cachedPassthrough.ExecuteAsync(ct => ValueTask.FromResult(42), CancellationToken.None);
+        Console.WriteLine($" [✓] PassthroughResiliencePipeline.For<int>() result: {cachedResult}");
+
         // 4c. ResiliencePolicyRegistry — policy definition registry (pre-compilation stage)
         Console.WriteLine("\n --- 4c. ResiliencePolicyRegistry (Policy Definition Registry) ---");
         var policyRegistry = new ResiliencePolicyRegistry();
@@ -134,18 +137,25 @@ public static class Level8Customization
 
         Console.WriteLine($"    Registered policies count: {policyRegistry.Policies.Count}");
 
-        // 5. Custom Result Classifier Demonstration
-        Console.WriteLine("\n --- 5. Custom Error Classifier ---");
+        // 5. Custom Result Classifier & Database Transient Classifier Demonstration
+        Console.WriteLine("\n --- 5. Custom Error & Database Transient Classifiers ---");
         IResultRetryClassifier customClassifier = new CustomDomainErrorClassifier();
         var customEx = new InvalidOperationException("LOCK_TIMEOUT");
         var decision = customClassifier.ClassifyException(customEx);
         Console.WriteLine($"    Exception '{customEx.Message}' classified by CustomClassifier as: {decision}");
 
+        IDatabaseTransientClassifier dbDefault = DbExceptionTransientClassifier.Instance;
+        IDatabaseTransientClassifier dbDelegate = new DelegateDatabaseTransientClassifier(ex => ex.Message.Contains("SQL_DEADLOCK", StringComparison.Ordinal));
+        IDatabaseTransientClassifier dbCustom = new CustomDatabaseTransientClassifier();
+        ResultRetryClassifier.RegisterDatabaseClassifier(dbCustom);
+        var dbDecision = ResultRetryClassifier.Instance.ClassifyException(new InvalidOperationException("CUSTOM_PG_40P01"));
+        ResultRetryClassifier.ClearDatabaseClassifiers();
+        Console.WriteLine($"    DbDefault={dbDefault.IsTransient(new TimeoutException())}, DbDelegate={dbDelegate.IsTransient(new InvalidOperationException("SQL_DEADLOCK"))}, CustomDbDecision={dbDecision}");
+
         // 6. Custom RateLimiter injection via RateLimiterStrategyOptions.CustomRateLimiter
         // This overrides LimiterType and all other built-in parameters with a custom RateLimiter instance.
         Console.WriteLine("\n --- 6. CustomRateLimiter Injection (RateLimiterStrategyOptions.CustomRateLimiter) ---");
 
-        // Create a custom ConcurrencyLimiter: max 3 concurrent executions, queue up to 2
         var customConcurrencyLimiter = new ConcurrencyLimiter(new ConcurrencyLimiterOptions
         {
             PermitLimit = 3,
@@ -226,7 +236,7 @@ public static class Level8Customization
                     Console.WriteLine($"    [HedgedActionGenerator] Spawning speculative attempt #{ctx.AttemptNumber} against secondary replica...");
                     return async () =>
                     {
-                        await Task.Delay(10);
+                        await Task.Delay(10, ctx.ResilienceContext.CancellationToken);
                         return $"Response from Secondary Replica [Attempt {ctx.AttemptNumber}]";
                     };
                 };
@@ -244,33 +254,46 @@ public static class Level8Customization
 
         Console.WriteLine($" [✓] Hedged execution completed: '{hedgedResult}'");
 
+        // 9. IServiceProvider-Aware Typed Pipeline Registration & Deterministic Registry Disposal
+        Console.WriteLine("\n --- 9. Typed Pipeline Registration via IServiceProvider & Registry Disposal ---");
+        var services4 = new ServiceCollection();
+        services4.AddSingleton(new CustomEndpointConfig("https://typed.partner.example.com", TimeSpan.FromSeconds(3)));
+        services4.AddEricksonLopezResilience();
+        services4.AddResiliencePipeline<string>("sp-typed-pipeline", (builder, sp) =>
+        {
+            var cfg = sp.GetRequiredService<CustomEndpointConfig>();
+            builder.AddTimeout(cfg.Timeout);
+        });
+        await using (var sp4 = services4.BuildServiceProvider())
+        {
+            var resolvedFromDi = sp4.GetRequiredKeyedService<IResiliencePipeline<string>>("sp-typed-pipeline");
+            var spTypedOutcome = await resolvedFromDi.ExecuteAsync(ct => ValueTask.FromResult("Typed DI pipeline executed"), CancellationToken.None);
+            Console.WriteLine($" [✓] AddResiliencePipeline<string>(name, (b, sp) => ...) outcome: '{spTypedOutcome}'");
+        }
+
+        await registry.DisposeAsync();
+        using (var syncDisposableRegistry = new ResiliencePipelineRegistry())
+        {
+            syncDisposableRegistry.Register("sync-dispose-pipe", new PassthroughResiliencePipeline("sync-dispose-pipe"));
+        }
+        Console.WriteLine(" [✓] ResiliencePipelineRegistry DisposeAsync() and Dispose() verified.");
+
         Console.WriteLine("\n [✓] Level 8 Completed successfully.");
         Console.WriteLine("--------------------------------------------------------------------------------\n");
     }
 
     private sealed record CustomEndpointConfig(string EndpointUrl, TimeSpan Timeout);
 
-    /// <summary>
-    /// Represents a strongly-typed resilience policy reusable across the enterprise architecture.
-    /// </summary>
     public sealed class EnterprisePaymentResiliencePolicy : ResiliencePolicy
     {
-        /// <summary>
-        /// Gets the logical policy name for enterprise payments.
-        /// </summary>
         public const string PolicyName = "EnterprisePaymentPolicy";
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="EnterprisePaymentResiliencePolicy"/> class.
-        /// </summary>
         public EnterprisePaymentResiliencePolicy()
         {
         }
 
-        /// <inheritdoc/>
         public override string Name => PolicyName;
 
-        /// <inheritdoc/>
         public override void Configure(IResiliencePipelineBuilder builder)
         {
             builder
@@ -307,5 +330,11 @@ public static class Level8Customization
 
             return RetryabilityDecision.DoNotRetry;
         }
+    }
+
+    private sealed class CustomDatabaseTransientClassifier : IDatabaseTransientClassifier
+    {
+        public bool IsTransient(Exception exception) =>
+            exception is InvalidOperationException inv && inv.Message.Contains("CUSTOM_PG_40P01", StringComparison.Ordinal);
     }
 }

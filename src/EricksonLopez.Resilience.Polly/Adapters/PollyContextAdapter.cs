@@ -9,7 +9,7 @@ namespace EricksonLopez.Resilience.Polly.Adapters;
 /// </summary>
 public static class PollyContextAdapter
 {
-    private static readonly ResiliencePropertyKey<ResilienceContext> _ecosystemContextKey =
+    internal static readonly ResiliencePropertyKey<ResilienceContext> EcosystemContextKey =
         new("EricksonLopez.Resilience.EcosystemContext");
 
     /// <summary>
@@ -17,7 +17,7 @@ public static class PollyContextAdapter
     /// </summary>
     /// <param name="ecosystemContext">The ecosystem resilience context.</param>
     /// <returns>A new Polly context instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="ecosystemContext"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="ecosystemContext"/> is <see langword="null"/>.</exception>
     public static global::Polly.ResilienceContext ToPollyContext(ResilienceContext ecosystemContext)
     {
         ArgumentNullException.ThrowIfNull(ecosystemContext);
@@ -26,11 +26,14 @@ public static class PollyContextAdapter
             operationKey: ecosystemContext.OperationName,
             cancellationToken: ecosystemContext.CancellationToken);
 
-        pollyContext.Properties.Set(_ecosystemContextKey, ecosystemContext);
+        pollyContext.Properties.Set(EcosystemContextKey, ecosystemContext);
 
-        foreach (var kvp in ecosystemContext.Properties)
+        if (ecosystemContext.Properties.Count > 0)
         {
-            pollyContext.Properties.Set(new ResiliencePropertyKey<object?>(kvp.Key), kvp.Value);
+            foreach (var kvp in ecosystemContext.Properties)
+            {
+                pollyContext.Properties.Set(new ResiliencePropertyKey<object?>(kvp.Key), kvp.Value);
+            }
         }
 
         return pollyContext;
@@ -41,12 +44,12 @@ public static class PollyContextAdapter
     /// </summary>
     /// <param name="pollyContext">The Polly context.</param>
     /// <returns>The original ecosystem context, or <see langword="null"/> if not found.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="pollyContext"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pollyContext"/> is <see langword="null"/>.</exception>
     public static ResilienceContext? GetEcosystemContext(global::Polly.ResilienceContext pollyContext)
     {
         ArgumentNullException.ThrowIfNull(pollyContext);
 
-        return pollyContext.Properties.TryGetValue(_ecosystemContextKey, out var ctx)
+        return pollyContext.Properties.TryGetValue(EcosystemContextKey, out var ctx)
             ? ctx
             : null;
     }
@@ -57,8 +60,7 @@ public static class PollyContextAdapter
     /// <param name="pollyContext">The Polly context to return. If <see langword="null"/>, the method is a no-op.</param>
     /// <remarks>
     /// This method is null-safe: passing <see langword="null"/> performs no operation and does not throw.
-    /// Callers may pass the value returned by <see cref="ToPollyContext"/> directly without a null check,
-    /// as that method may return <see langword="null"/> when no matching context is found.
+    /// Callers may safely invoke this method in <c>finally</c> blocks even when context initialization has not yet occurred.
     /// </remarks>
     public static void Return(global::Polly.ResilienceContext pollyContext)
     {

@@ -13,7 +13,7 @@ public sealed class TimeoutContext
     /// </summary>
     /// <param name="resilienceContext">The active execution context.</param>
     /// <param name="timeout">The configured timeout duration that was exceeded.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="resilienceContext"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="resilienceContext"/> is <see langword="null"/>.</exception>
     public TimeoutContext(ResilienceContext resilienceContext, TimeSpan timeout)
     {
         ResilienceContext = resilienceContext ?? throw new ArgumentNullException(nameof(resilienceContext));

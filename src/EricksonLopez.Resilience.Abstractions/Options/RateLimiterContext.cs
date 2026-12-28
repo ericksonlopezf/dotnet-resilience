@@ -13,7 +13,7 @@ public sealed class RateLimiterContext
     /// </summary>
     /// <param name="resilienceContext">The active execution context.</param>
     /// <param name="retryAfter">The duration to wait before trying again, if calculated.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="resilienceContext"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="resilienceContext"/> is <see langword="null"/>.</exception>
     public RateLimiterContext(ResilienceContext resilienceContext, TimeSpan? retryAfter = null)
     {
         ResilienceContext = resilienceContext ?? throw new ArgumentNullException(nameof(resilienceContext));

@@ -24,9 +24,16 @@ public sealed class HttpClientResilienceIntegrationTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             _attempts++;
-            if (_attempts < 2)
+            if (_attempts == 1)
             {
-                // Throw transient 503 HttpRequestException
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                {
+                    Content = new StringContent("{\"status\":\"unavailable\"}")
+                });
+            }
+
+            if (_attempts == 2)
+            {
                 throw new HttpRequestException("Service Temporarily Unavailable", null, HttpStatusCode.ServiceUnavailable);
             }
 
@@ -67,6 +74,6 @@ public sealed class HttpClientResilienceIntegrationTests
 
         // Assert
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        innerHandler.Attempts.Should().Be(2);
+        innerHandler.Attempts.Should().Be(3);
     }
 }

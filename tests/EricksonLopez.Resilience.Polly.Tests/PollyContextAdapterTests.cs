@@ -1,9 +1,13 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using AwesomeAssertions;
 using EricksonLopez.Resilience;
+using EricksonLopez.Resilience.Builder;
 using EricksonLopez.Resilience.Polly.Adapters;
+using EricksonLopez.Resilience.Polly.Builders;
 using global::Polly;
 using Xunit;
 
@@ -26,7 +30,7 @@ public sealed class PollyContextAdapterTests
     }
 
     [Fact]
-    public void ToPollyContext_MapsPropertiesAndRetrievesOriginalInstance()
+    public void ToPollyContext_WithProperties_MapsAndRetrievesOriginalInstance()
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -94,5 +98,31 @@ public sealed class PollyContextAdapterTests
     {
         var act = () => PollyContextAdapter.Return(null!);
         act.Should().NotThrow();
+    }
+
+    [Fact]
+    public async Task ExecuteAsync_SynchronousExceptionOutcome_DoesNotDoubleReturnContextToPool()
+    {
+        // Arrange
+        var builder = new EricksonLopez.Resilience.Builder.ResiliencePipelineBuilder("pool-integrity-test");
+        var pipeline = PollyPipelineBuilderTranslator.TranslateAndBuild(builder);
+        var ctx = ResilienceContext.Create("pool-integrity-test");
+
+        // Act: Cause 50 synchronous exception outcomes
+        for (var i = 0; i < 50; i++)
+        {
+            var act = async () => await pipeline.ExecuteAsync<int>(_ => throw new InvalidOperationException("Sync boom"), ctx);
+            await act.Should().ThrowAsync<InvalidOperationException>();
+        }
+
+        // Assert: Concurrent executions mutating properties must not experience collection corruption
+        var tasks = Enumerable.Range(0, 50).Select(async i =>
+        {
+            var taskCtx = ResilienceContext.Create($"policy-{i}").SetProperty("key", $"val-{i}");
+            return await pipeline.ExecuteAsync(c => ValueTask.FromResult(i), taskCtx);
+        });
+
+        var results = await Task.WhenAll(tasks);
+        results.Should().HaveCount(50);
     }
 }

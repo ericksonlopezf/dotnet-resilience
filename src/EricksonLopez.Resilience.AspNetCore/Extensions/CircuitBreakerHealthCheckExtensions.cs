@@ -23,8 +23,8 @@ public static class CircuitBreakerHealthCheckExtensions
     /// <param name="failureStatus">The failure status to report when the circuit is open.</param>
     /// <param name="tags">Optional tags for the health check.</param>
     /// <returns>The health check builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> or <paramref name="stateAccessor"/> is <see langword="null"/></exception>
-    /// <exception cref="ArgumentException"><paramref name="name"/> or <paramref name="policyName"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> or <paramref name="stateAccessor"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> or <paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
     public static IHealthChecksBuilder AddCircuitBreakerCheck(
         this IHealthChecksBuilder builder,
         string name,
@@ -33,12 +33,13 @@ public static class CircuitBreakerHealthCheckExtensions
         HealthStatus? failureStatus = null,
         IEnumerable<string>? tags = null)
     {
+        ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
 
         return builder.AddCheck(
             name,
             new ResilienceCircuitBreakerHealthCheck(policyName, stateAccessor),
             failureStatus,
-            tags!);
+            tags ?? Array.Empty<string>());
     }
 }

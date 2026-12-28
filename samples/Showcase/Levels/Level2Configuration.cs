@@ -1,6 +1,7 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
 using System.Collections.Generic;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EricksonLopez.Resilience.Builder;
@@ -8,20 +9,19 @@ using EricksonLopez.Resilience.DependencyInjection;
 using EricksonLopez.Resilience.Extensions;
 using EricksonLopez.Resilience.Options;
 using EricksonLopez.Resilience.Polly.Registration;
+using EricksonLopez.Resilience.Showcase.Support;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides configuration demonstrations illustrating strategy options, custom builders, and architectural presets.
-/// </summary>
-public static class Level2Configuration
+public sealed class Level2Configuration : ILevel
 {
-    /// <summary>
-    /// Executes the configuration resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 2;
+
+    public string Title => "Full Configuration: Options, Builders, Presets & Native AOT JSON";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
     public static async ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");
@@ -173,6 +173,32 @@ public static class Level2Configuration
             });
 
         Console.WriteLine($" [✓] System health state: {healthCheck}");
+
+        // 4. Native AOT JSON Serialization via JsonSerializerContext & Strategy Order Inspection
+        Console.WriteLine("\n -> Native AOT JsonSerializerContext serialization & strategy ordering...");
+        var configDto = new ShowcasePolicyConfigDto(
+            PolicyName: "aot-payment-policy",
+            TimeoutSeconds: 4,
+            MaxRetryAttempts: 3,
+            RetryDelayMilliseconds: 150,
+            BackoffType: "ExponentialWithJitter",
+            FailureRatio: 0.5,
+            MinimumThroughput: 8,
+            SamplingDurationSeconds: 20,
+            BreakDurationSeconds: 10,
+            PermitLimit: 200,
+            QueueLimit: 20,
+            WindowSeconds: 60,
+            LimiterType: "SlidingWindow");
+
+        var aotJson = JsonSerializer.Serialize(configDto, ShowcaseJsonContext.Default.ShowcasePolicyConfigDto);
+        var roundTrippedDto = JsonSerializer.Deserialize(aotJson, ShowcaseJsonContext.Default.ShowcasePolicyConfigDto)!;
+        Console.WriteLine($" [✓] Native AOT JSON round-trip verified for '{roundTrippedDto.PolicyName}' ({aotJson.Length} chars).");
+
+        var orderedBuilder = new ResiliencePipelineBuilder("ordered-inspection")
+            .AddRetry(opt => { opt.Name = "InnerRetry"; opt.Order = 2; opt.MaxRetryAttempts = 2; opt.Delay = TimeSpan.FromMilliseconds(25); })
+            .AddTimeout(opt => { opt.Name = "OuterTimeout"; opt.Order = 1; opt.Timeout = TimeSpan.FromSeconds(5); });
+        Console.WriteLine($" [✓] Builder '{orderedBuilder.Name}' declares {orderedBuilder.Strategies.Count} strategies (Order values: {orderedBuilder.Strategies[0].Order}, {orderedBuilder.Strategies[1].Order}).");
 
         Console.WriteLine("\n [✓] Level 2 Completed successfully.");
         Console.WriteLine("--------------------------------------------------------------------------------\n");

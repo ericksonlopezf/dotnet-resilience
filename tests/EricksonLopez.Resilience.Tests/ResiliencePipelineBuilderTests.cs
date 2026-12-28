@@ -12,6 +12,7 @@ using Xunit;
 
 namespace EricksonLopez.Resilience.Tests;
 
+[Collection("CoreStaticStateTests")]
 public sealed class ResiliencePipelineBuilderTests
 {
     [Fact]
@@ -59,7 +60,7 @@ public sealed class ResiliencePipelineBuilderTests
         act1.Should().Throw<InvalidOperationException>()
             .WithMessage("Cannot compile resilience pipeline 'unconfigured-pipeline'. No pipeline compilation factory has been registered. Ensure that EricksonLopez.Resilience.Polly is referenced and initialized via PollyResilienceRegistration.Initialize() or dependency injection services.AddEricksonLopezResilience().");
         act2.Should().Throw<InvalidOperationException>()
-            .WithMessage($"Cannot compile typed resilience pipeline 'typed-unconfigured' for result type '{typeof(double).FullName}'. No typed pipeline compilation factory has been registered. Ensure that EricksonLopez.Resilience.Polly is referenced and initialized via PollyResilienceRegistration.RegisterTypedPipeline<{typeof(double).Name}>() or dependency injection services.AddResiliencePipeline<{typeof(double).Name}>().");
+            .WithMessage($"Cannot compile typed resilience pipeline 'typed-unconfigured' for result type '{typeof(double).FullName}'. No typed pipeline compilation factory has been registered. Ensure that EricksonLopez.Resilience.Polly is referenced and initialized via PollyResilienceRegistration.RegisterTypedPipeline<{typeof(double).Name}>() or ResiliencePipelineBuilder.SetTypedPipelineFactory<{typeof(double).Name}>(...).");
     }
 
     [Fact]
@@ -93,6 +94,11 @@ public sealed class ResiliencePipelineBuilderTests
         {
             typeof(ResiliencePipelineBuilder)
                 .GetField("_pipelineFactory", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+                .SetValue(null, null);
+            typeof(ResiliencePipelineBuilder)
+                .GetNestedType("TypedFactoryHolder`1", System.Reflection.BindingFlags.NonPublic)!
+                .MakeGenericType(typeof(long))
+                .GetField("Factory", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
                 .SetValue(null, null);
         }
     }
@@ -192,9 +198,9 @@ public sealed class ResiliencePipelineBuilderTests
         actSamplingZero.Should().Throw<ResilienceConfigurationException>()
             .WithMessage("CircuitBreaker SamplingDuration must be greater than TimeSpan.Zero.");
 
-        var actBreakZero = () => builder.AddCircuitBreaker(opt => opt.BreakDuration = TimeSpan.FromMilliseconds(499));
+        var actBreakZero = () => builder.AddCircuitBreaker(opt => opt.BreakDuration = TimeSpan.FromMilliseconds(9));
         actBreakZero.Should().Throw<ResilienceConfigurationException>()
-            .WithMessage("CircuitBreaker BreakDuration must be greater than or equal to 500 milliseconds.");
+            .WithMessage("CircuitBreaker BreakDuration must be greater than or equal to 10 milliseconds.");
     }
 
     [Fact]
@@ -270,6 +276,7 @@ public sealed class ResiliencePipelineBuilderTests
             .WithMessage("RateLimiter Window must be greater than TimeSpan.Zero.");
     }
 
+#pragma warning disable CS0618
     [Fact]
     public void AddHedging_WithValidBoundaries_DoesNotThrow()
     {
@@ -306,9 +313,10 @@ public sealed class ResiliencePipelineBuilderTests
         actNegDelay.Should().Throw<ResilienceConfigurationException>()
             .WithMessage("Hedging Delay cannot be negative.");
     }
+#pragma warning restore CS0618
 
     [Fact]
-    public void TypedPipelineBuilder_ConfiguresAllStrategiesAndValidates()
+    public void TypedPipelineBuilder_WhenConfigured_ConfiguresAllStrategiesAndValidates()
     {
         // Arrange
         var builder = new ResiliencePipelineBuilder<string>("typed-policy");
@@ -440,7 +448,7 @@ public sealed class ResiliencePipelineBuilderTests
             opt.FailureRatio = 1.0;
             opt.MinimumThroughput = 1;
             opt.SamplingDuration = TimeSpan.FromMilliseconds(5);
-            opt.BreakDuration = TimeSpan.FromMilliseconds(500);
+            opt.BreakDuration = TimeSpan.FromMilliseconds(10);
         });
         builder.Strategies.Should().ContainSingle();
 
@@ -450,7 +458,7 @@ public sealed class ResiliencePipelineBuilderTests
         var actRatioHigh = () => builder.AddCircuitBreaker(opt => opt.FailureRatio = 1.01);
         var actThroughput = () => builder.AddCircuitBreaker(opt => opt.MinimumThroughput = 0);
         var actSampling = () => builder.AddCircuitBreaker(opt => opt.SamplingDuration = TimeSpan.Zero);
-        var actBreak = () => builder.AddCircuitBreaker(opt => opt.BreakDuration = TimeSpan.FromMilliseconds(499));
+        var actBreak = () => builder.AddCircuitBreaker(opt => opt.BreakDuration = TimeSpan.FromMilliseconds(9));
 
         var actRatioNaN = () => builder.AddCircuitBreaker(opt => opt.FailureRatio = double.NaN);
         var actRatioPosInf = () => builder.AddCircuitBreaker(opt => opt.FailureRatio = double.PositiveInfinity);
@@ -473,7 +481,7 @@ public sealed class ResiliencePipelineBuilderTests
         actSampling.Should().Throw<ResilienceConfigurationException>()
             .WithMessage("CircuitBreaker SamplingDuration must be greater than TimeSpan.Zero.");
         actBreak.Should().Throw<ResilienceConfigurationException>()
-            .WithMessage("CircuitBreaker BreakDuration must be greater than or equal to 500 milliseconds.");
+            .WithMessage("CircuitBreaker BreakDuration must be greater than or equal to 10 milliseconds.");
     }
 
     [Fact]

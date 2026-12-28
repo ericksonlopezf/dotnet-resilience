@@ -9,7 +9,7 @@ The `EricksonLopez.Resilience.DependencyInjection` package provides clean, idiom
 | Service Contract | Default Lifetime | Implementation Type | Description |
 |---|---|---|---|
 | `IResiliencePipelineRegistry` | Singleton | `ResiliencePipelineRegistry` | Thread-safe concurrent registry of compiled pipelines. |
-| `IResiliencePolicyRegistry` | Singleton | `ResiliencePolicyRegistry` | Registry of defined policy blueprints. |
+| `ResiliencePolicyRegistry` | Concrete class *(optional standalone)* | `ResiliencePolicyRegistry` | Registry of declarative `IResiliencePolicy` definitions (registered directly in DI via `AddResiliencePolicy<TPolicy>()`). |
 | `IResultRetryClassifier` | Singleton | `ResultRetryClassifier` | Classifies `Result<T>` and errors for retryability. |
 | `IErrorClassifier` | Singleton | `ResultRetryClassifier` | Interface for classifying domain `Error` objects. |
 | `IResilienceExecutor` | Singleton | `PollyResilienceExecutor` | High-performance executor delegating to compiled pipelines. |
@@ -19,7 +19,9 @@ The `EricksonLopez.Resilience.DependencyInjection` package provides clean, idiom
 ## Registration API
 
 ```csharp
+using System;
 using EricksonLopez.Resilience.DependencyInjection;
+using EricksonLopez.Resilience.Extensions;
 
 // 1. Register Core Framework
 services.AddEricksonLopezResilience();

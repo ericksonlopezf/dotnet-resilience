@@ -14,7 +14,7 @@ public static class OpenTelemetryResilienceExtensions
     /// </summary>
     /// <param name="options">The retry strategy options.</param>
     /// <returns>The options instance for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public static RetryStrategyOptions WithTelemetry(this RetryStrategyOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -42,7 +42,7 @@ public static class OpenTelemetryResilienceExtensions
     /// </summary>
     /// <param name="options">The circuit breaker strategy options.</param>
     /// <returns>The options instance for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public static CircuitBreakerStrategyOptions WithTelemetry(this CircuitBreakerStrategyOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -52,7 +52,7 @@ public static class OpenTelemetryResilienceExtensions
         {
             ResilienceMeter.RecordCircuitStateChange(
                 context.ResilienceContext?.PolicyName ?? options.Name ?? "CircuitBreaker",
-                CircuitBreakerState.Open,
+                context.State,
                 context.ResilienceContext?.TenantId);
 
             if (originalOnOpened != null)
@@ -97,7 +97,7 @@ public static class OpenTelemetryResilienceExtensions
     /// </summary>
     /// <param name="options">The timeout strategy options.</param>
     /// <returns>The options instance for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="options"/> is <see langword="null"/>.</exception>
     public static TimeoutStrategyOptions WithTelemetry(this TimeoutStrategyOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);

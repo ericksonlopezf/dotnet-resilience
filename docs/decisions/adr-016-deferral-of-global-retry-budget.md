@@ -1,7 +1,7 @@
-# ADR-016: Deferral of Global Retry Budget
+# ADR-016: Scope Boundary for Global Retry Budget
 
 ## Status
-Deferred — Advanced feature for high-scale scenarios; revisit at v2.x
+Accepted (Explicit Scope Exclusion)
 
 ## Date
 2026-09-04
@@ -10,7 +10,7 @@ Deferred — Advanced feature for high-scale scenarios; revisit at v2.x
 A "retry budget" is a system-wide mechanism that caps the total number of retry attempts across all concurrent operations within a time window. This prevents retry storms under cascading failure conditions where many concurrent operations simultaneously trigger retries, amplifying load on an already-stressed downstream service. The feature was considered for inclusion during the competitive analysis phase.
 
 ## Decision
-**A global retry budget mechanism is explicitly deferred from the current roadmap.** Individual pipeline retry limits (`RetryStrategyOptions.MaxRetryAttempts`) remain the supported retry governance mechanism.
+**A global retry budget mechanism is excluded from the in-process library scope.** Individual pipeline retry limits (`RetryStrategyOptions.MaxRetryAttempts`) combined with `RateLimiterStrategyOptions` remain the supported retry governance mechanism.
 
 Rationale:
 1. **Niche Use Case**: Retry storms are a concern for systems processing thousands of concurrent requests where individual per-pipeline limits are insufficient. The primary target segment (DDD applications with moderate load) is unlikely to encounter this problem before v1.x maturity.

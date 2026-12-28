@@ -91,3 +91,36 @@ services.AddResiliencePolicy("database-preset", builder =>
 var policySection = configuration.GetSection("Resilience:PaymentPolicy");
 services.AddResiliencePolicyFromConfiguration("config-bound-policy", policySection);
 ```
+
+---
+
+## 4. Native AOT `JsonSerializerContext` & Strategy Order Inspection (`Level2Configuration.cs`)
+
+```csharp
+using System;
+using System.Text.Json;
+using EricksonLopez.Resilience.Builder;
+using EricksonLopez.Resilience.Showcase.Support;
+
+var configDto = new ShowcasePolicyConfigDto(
+    PolicyName: "aot-payment-policy",
+    TimeoutSeconds: 4,
+    MaxRetryAttempts: 3,
+    RetryDelayMilliseconds: 150,
+    BackoffType: "ExponentialWithJitter",
+    FailureRatio: 0.5,
+    MinimumThroughput: 8,
+    SamplingDurationSeconds: 20,
+    BreakDurationSeconds: 10,
+    PermitLimit: 200,
+    QueueLimit: 20,
+    WindowSeconds: 60,
+    LimiterType: "SlidingWindow");
+
+var aotJson = JsonSerializer.Serialize(configDto, ShowcaseJsonContext.Default.ShowcasePolicyConfigDto);
+var roundTripped = JsonSerializer.Deserialize(aotJson, ShowcaseJsonContext.Default.ShowcasePolicyConfigDto)!;
+
+var orderedBuilder = new ResiliencePipelineBuilder("ordered-inspection")
+    .AddRetry(opt => { opt.Name = "InnerRetry"; opt.Order = 2; opt.MaxRetryAttempts = 2; opt.Delay = TimeSpan.FromMilliseconds(25); })
+    .AddTimeout(opt => { opt.Name = "OuterTimeout"; opt.Order = 1; opt.Timeout = TimeSpan.FromSeconds(5); });
+```

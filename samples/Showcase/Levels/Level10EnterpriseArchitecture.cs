@@ -1,5 +1,6 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using EricksonLopez.Mediator;
@@ -11,22 +12,22 @@ using EricksonLopez.Resilience.Mediator.Contracts;
 using EricksonLopez.Resilience.Mediator.Extensions;
 using EricksonLopez.Resilience.OpenTelemetry;
 using EricksonLopez.Resilience.Options;
+using EricksonLopez.Resilience.Showcase.Support;
 using EricksonLopez.Result;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides enterprise architecture demonstrations illustrating a mission-critical end-to-end clean architecture solution.
-/// </summary>
-public static class Level10EnterpriseArchitecture
+public sealed class Level10EnterpriseArchitecture : ILevel
 {
     private const string PolicyName = "enterprise-checkout-policy";
 
-    /// <summary>
-    /// Executes the enterprise architecture resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 10;
+
+    public string Title => "Enterprise Architecture: End-to-End Mission-Critical Solution";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
+
     public static async ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");
@@ -89,7 +90,16 @@ public static class Level10EnterpriseArchitecture
 
             if (result.IsSuccess)
             {
-                Console.WriteLine($" [✓] Checkout processed successfully: OrderId={result.Value?.OrderId}, TxId={result.Value?.PaymentRef}");
+                var snapshot = new ShowcaseCheckoutSnapshotDto(
+                    result.Value!.OrderId,
+                    result.Value.PaymentRef,
+                    result.Value.AmountPaid,
+                    command.TenantId,
+                    "CORR-TX-5544",
+                    result.Value.Timestamp);
+                var snapshotJson = JsonSerializer.Serialize(snapshot, ShowcaseJsonContext.Default.ShowcaseCheckoutSnapshotDto);
+                Console.WriteLine($" [✓] Checkout processed successfully: OrderId={result.Value.OrderId}, TxId={result.Value.PaymentRef}");
+                Console.WriteLine($" [✓] AOT Snapshot serialized ({snapshotJson.Length} bytes).");
                 ResilienceMeter.RecordExecution(PolicyName, "ProcessCheckout", 120.5, isSuccess: true, tenantId: "CORP-ENTERPRISE");
             }
             else
@@ -102,67 +112,31 @@ public static class Level10EnterpriseArchitecture
         Console.WriteLine("--------------------------------------------------------------------------------\n");
     }
 
-    /// <summary>
-    /// Represents a zero-allocation continuation struct compatible with Native AOT.
-    /// </summary>
-    /// <typeparam name="T">The type of value returned by the continuation.</typeparam>
     public readonly struct StructContinuation<T> : INext<T>
     {
         private readonly Func<ValueTask<T>> _fn;
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="StructContinuation{T}"/> struct.
-        /// </summary>
-        /// <param name="fn">The asynchronous callback delegate to invoke.</param>
         public StructContinuation(Func<ValueTask<T>> fn) => _fn = fn;
 
-        /// <inheritdoc/>
         public ValueTask<T> InvokeAsync() => _fn();
     }
 
-    /// <summary>
-    /// Represents an enterprise checkout command implementing <see cref="IResilientRequest"/>.
-    /// </summary>
-    /// <param name="CustomerId">The unique customer identifier.</param>
-    /// <param name="TotalAmount">The total checkout amount.</param>
-    /// <param name="IdempotencyKey">The unique idempotency key.</param>
-    /// <param name="TenantId">The tenant identifier.</param>
     public sealed record CheckoutOrderCommand(string CustomerId, decimal TotalAmount, string IdempotencyKey, string TenantId)
         : ICommand<Result<CheckoutReceipt>>, IResilientRequest
     {
-        /// <inheritdoc/>
         public string ResiliencePolicy => PolicyName;
     }
 
-    /// <summary>
-    /// Represents a receipt generated upon successful checkout processing.
-    /// </summary>
-    /// <param name="OrderId">The unique identifier of the placed order.</param>
-    /// <param name="PaymentRef">The payment reference string.</param>
-    /// <param name="AmountPaid">The monetary amount paid.</param>
-    /// <param name="Timestamp">The UTC timestamp when checkout was processed.</param>
     public sealed record CheckoutReceipt(Guid OrderId, string PaymentRef, decimal AmountPaid, DateTime Timestamp);
 
-    /// <summary>
-    /// Provides a command handler that processes enterprise checkout operations.
-    /// </summary>
     public sealed class CheckoutOrderCommandHandler
     {
         private int _attempts;
 
-        /// <summary>
-        /// Initializes a new instance of the <see cref="CheckoutOrderCommandHandler"/> class.
-        /// </summary>
         public CheckoutOrderCommandHandler()
         {
         }
 
-        /// <summary>
-        /// Handles the specified checkout order command.
-        /// </summary>
-        /// <param name="request">The checkout command to process.</param>
-        /// <param name="cancellationToken">A token that can be used to cancel the asynchronous operation.</param>
-        /// <returns>A value task representing the asynchronous operation. The task result contains the checkout receipt on success, or a domain error on failure.</returns>
         public async ValueTask<Result<CheckoutReceipt>> Handle(CheckoutOrderCommand request, CancellationToken cancellationToken)
         {
             _attempts++;

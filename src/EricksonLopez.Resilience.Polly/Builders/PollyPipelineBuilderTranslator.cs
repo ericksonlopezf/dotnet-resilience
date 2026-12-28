@@ -1,9 +1,13 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Collections.Generic;
+using System.ComponentModel.DataAnnotations;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 using System.Threading.RateLimiting;
 using System.Threading.Tasks;
 using EricksonLopez.Resilience.Classification;
+using EricksonLopez.Resilience.Exceptions;
 using EricksonLopez.Resilience.Polly.Adapters;
 using EcoBuilder = EricksonLopez.Resilience.Builder;
 using EcoOptions = EricksonLopez.Resilience.Options;
@@ -21,93 +25,140 @@ public static class PollyPipelineBuilderTranslator
     /// </summary>
     /// <param name="builder">The ecosystem builder containing configured strategies.</param>
     /// <returns>A new <see cref="PollyResiliencePipeline"/> wrapping the Polly pipeline.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ResilienceConfigurationException">Any configured strategy option is invalid or unsupported.</exception>
     public static IResiliencePipeline TranslateAndBuild(IResiliencePipelineBuilder builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
         var pollyBuilder = new global::Polly.ResiliencePipelineBuilder();
+        var disposables = new List<IDisposable>();
 
-        foreach (var strategy in builder.Strategies)
+        try
         {
-            switch (strategy)
+            var orderedStrategies = builder.Strategies.OrderBy(s => s?.Order ?? 0).ToList();
+
+            foreach (var strategy in orderedStrategies)
             {
-                case EcoOptions.TimeoutStrategyOptions timeoutOpt:
-                    AddTimeout(pollyBuilder, timeoutOpt);
-                    break;
-
-                case EcoOptions.RetryStrategyOptions retryOpt:
-                    AddRetry(pollyBuilder, retryOpt);
-                    break;
-
-                case EcoOptions.CircuitBreakerStrategyOptions cbOpt:
-                    AddCircuitBreaker(pollyBuilder, cbOpt);
-                    break;
-
-                case EcoOptions.RateLimiterStrategyOptions rateOpt:
-                    AddRateLimiter(pollyBuilder, rateOpt);
-                    break;
-
-                case EcoOptions.HedgingStrategyOptions hedgeOpt:
-                    // Hedging in non-generic pipelines is represented as speculative retry
-                    AddHedgingFallback(pollyBuilder, hedgeOpt);
-                    break;
+                switch (strategy)
+                {
+                    case EcoOptions.TimeoutStrategyOptions timeoutOpt:
+                        AddTimeout(pollyBuilder, timeoutOpt);
+                        break;
+                    case EcoOptions.RetryStrategyOptions retryOpt:
+                        AddRetry(pollyBuilder, retryOpt);
+                        break;
+                    case EcoOptions.CircuitBreakerStrategyOptions cbOpt:
+                        AddCircuitBreaker(pollyBuilder, cbOpt);
+                        break;
+                    case EcoOptions.RateLimiterStrategyOptions rlOpt:
+                        AddRateLimiter(pollyBuilder, rlOpt, disposables);
+                        break;
+                    case EcoOptions.HedgingStrategyOptions hedgingOpt:
+                        AddHedgingFallback(pollyBuilder, hedgingOpt);
+                        break;
+                    default:
+                        throw new ResilienceConfigurationException(
+                            $"Unsupported resilience strategy options type '{strategy?.GetType().FullName ?? "null"}' in pipeline '{builder.Name}'.");
+                }
             }
-        }
 
-        var compiledPipeline = pollyBuilder.Build();
-        return new PollyResiliencePipeline(builder.Name, compiledPipeline);
+            var compiledPipeline = pollyBuilder.Build();
+            return new PollyResiliencePipeline(builder.Name, compiledPipeline, disposables);
+        }
+        catch (ValidationException ex)
+        {
+            DisposeTracked(disposables);
+            throw new ResilienceConfigurationException(
+                $"Invalid resilience pipeline configuration for '{builder.Name}': {ex.Message}", ex);
+        }
+        catch
+        {
+            DisposeTracked(disposables);
+            throw;
+        }
     }
 
     /// <summary>
-    /// Translates a strongly-typed <see cref="EcoBuilder.ResiliencePipelineBuilder{TResult}"/> into a compiled <see cref="IResiliencePipeline{TResult}"/> backed by Polly.
+    /// Translates a typed ecosystem <see cref="EcoBuilder.ResiliencePipelineBuilder{TResult}"/> into a compiled <see cref="IResiliencePipeline{TResult}"/> backed by Polly.
     /// </summary>
     /// <typeparam name="TResult">The result type of the pipeline.</typeparam>
     /// <param name="builder">The typed ecosystem builder containing configured strategies.</param>
-    /// <returns>A new <see cref="PollyResiliencePipeline{TResult}"/> wrapping the Polly typed pipeline.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
-    public static IResiliencePipeline<TResult> TranslateAndBuild<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(EcoBuilder.ResiliencePipelineBuilder<TResult> builder)
+    /// <returns>A new <see cref="PollyResiliencePipeline{TResult}"/> wrapping the typed Polly pipeline.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ResilienceConfigurationException">Any configured strategy option is invalid or unsupported.</exception>
+    public static IResiliencePipeline<TResult> TranslateAndBuild<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(
+        EcoBuilder.ResiliencePipelineBuilder<TResult> builder)
     {
         ArgumentNullException.ThrowIfNull(builder);
 
         var pollyBuilder = new global::Polly.ResiliencePipelineBuilder<TResult>();
+        var disposables = new List<IDisposable>();
 
-        foreach (var strategy in builder.Strategies)
+        try
         {
-            switch (strategy)
+            var orderedStrategies = builder.Strategies.OrderBy(s => s?.Order ?? 0).ToList();
+
+            foreach (var strategy in orderedStrategies)
             {
-                case EcoOptions.TimeoutStrategyOptions timeoutOpt:
-                    AddTimeoutTyped(pollyBuilder, timeoutOpt);
-                    break;
+                switch (strategy)
+                {
+                    case EcoOptions.TimeoutStrategyOptions timeoutOpt:
+                        AddTimeoutTyped(pollyBuilder, timeoutOpt);
+                        break;
+                    case EcoOptions.RetryStrategyOptions retryOpt:
+                        AddRetryTyped(pollyBuilder, retryOpt);
+                        break;
+                    case EcoOptions.CircuitBreakerStrategyOptions cbOpt:
+                        AddCircuitBreakerTyped(pollyBuilder, cbOpt);
+                        break;
+                    case EcoOptions.RateLimiterStrategyOptions rlOpt:
+                        AddRateLimiterTyped(pollyBuilder, rlOpt, disposables);
+                        break;
+                    case EcoOptions.FallbackStrategyOptions<TResult> fbOpt:
+                        AddFallbackTyped(pollyBuilder, fbOpt);
+                        break;
+                    case EcoOptions.HedgingStrategyOptions<TResult> hedgingTypedOpt:
+                        AddHedgingParallel(pollyBuilder, hedgingTypedOpt);
+                        break;
+                    case EcoOptions.HedgingStrategyOptions hedgingUntypedOpt:
+                        AddHedgingFallbackTyped(pollyBuilder, hedgingUntypedOpt);
+                        break;
+                    default:
+                        throw new ResilienceConfigurationException(
+                            $"Unsupported resilience strategy options type '{strategy?.GetType().FullName ?? "null"}' in typed pipeline '{builder.Name}'.");
+                }
+            }
 
-                case EcoOptions.RetryStrategyOptions retryOpt:
-                    AddRetryTyped(pollyBuilder, retryOpt);
-                    break;
+            var compiledPipeline = pollyBuilder.Build();
+            return new PollyResiliencePipeline<TResult>(builder.Name, compiledPipeline, disposables);
+        }
+        catch (ValidationException ex)
+        {
+            DisposeTracked(disposables);
+            throw new ResilienceConfigurationException(
+                $"Invalid typed resilience pipeline configuration for '{builder.Name}': {ex.Message}", ex);
+        }
+        catch
+        {
+            DisposeTracked(disposables);
+            throw;
+        }
+    }
 
-                case EcoOptions.CircuitBreakerStrategyOptions cbOpt:
-                    AddCircuitBreakerTyped(pollyBuilder, cbOpt);
-                    break;
-
-                case EcoOptions.RateLimiterStrategyOptions rateOpt:
-                    AddRateLimiterTyped(pollyBuilder, rateOpt);
-                    break;
-
-                case EcoOptions.FallbackStrategyOptions<TResult> fallbackOpt:
-                    AddFallbackTyped(pollyBuilder, fallbackOpt);
-                    break;
-
-                case EcoOptions.HedgingStrategyOptions<TResult> hedgeOpt:
-                    AddHedgingParallel(pollyBuilder, hedgeOpt);
-                    break;
-
-                case EcoOptions.HedgingStrategyOptions untypedHedgeOpt:
-                    AddHedgingFallbackTyped(pollyBuilder, untypedHedgeOpt);
-                    break;
+    internal static void DisposeTracked(List<IDisposable> disposables)
+    {
+        foreach (var disposable in disposables)
+        {
+            try
+            {
+                disposable.Dispose();
+            }
+            catch
+            {
+                // Suppress secondary disposal failures while unwinding a build exception.
             }
         }
-
-        var compiledPipeline = pollyBuilder.Build();
-        return new PollyResiliencePipeline<TResult>(builder.Name, compiledPipeline);
     }
 
     private static void AddTimeout(global::Polly.ResiliencePipelineBuilder builder, EcoOptions.TimeoutStrategyOptions options) =>
@@ -120,7 +171,7 @@ public static class PollyPipelineBuilderTranslator
     {
         var pollyOptions = new global::Polly.Timeout.TimeoutStrategyOptions
         {
-            Timeout = options.Timeout,
+            TimeoutGenerator = _ => new ValueTask<TimeSpan>(options.Timeout),
             Name = options.Name
         };
 
@@ -128,8 +179,7 @@ public static class PollyPipelineBuilderTranslator
         {
             pollyOptions.OnTimeout = async args =>
             {
-                var ecoCtx = PollyContextAdapter.GetEcosystemContext(args.Context)
-                    ?? ResilienceContext.Create(options.Name ?? "Timeout", args.Context.CancellationToken);
+                var ecoCtx = ResolveLayerEcosystemContext(args.Context, options.Name ?? "Timeout");
                 var timeoutContext = new EcoOptions.TimeoutContext(ecoCtx, options.Timeout);
                 await options.OnTimeout(timeoutContext).ConfigureAwait(false);
             };
@@ -146,7 +196,10 @@ public static class PollyPipelineBuilderTranslator
         }
 
         var predicateBuilder = new PredicateBuilder().Handle<Exception>(ex =>
-            options.ShouldHandleException?.Invoke(ex) ?? TransientExceptionClassifier.IsTransient(ex));
+        {
+            var mappedEx = MapInnerPollyException(ex, options.Name);
+            return options.ShouldHandleException?.Invoke(mappedEx) ?? TransientExceptionClassifier.IsTransient(mappedEx);
+        });
 
         if (options.ShouldHandleResult != null)
         {
@@ -161,13 +214,15 @@ public static class PollyPipelineBuilderTranslator
             BackoffType = MapBackoffType(options.BackoffType),
             UseJitter = options.BackoffType == EcoOptions.BackoffType.ExponentialWithJitter,
             Name = options.Name,
-            ShouldHandle = predicateBuilder
+            ShouldHandle = predicateBuilder,
+            OnRetry = args => HandleRetry(
+                options,
+                args.Context,
+                args.AttemptNumber,
+                args.RetryDelay,
+                args.Outcome.Exception,
+                args.Outcome.Result)
         };
-
-        if (options.OnRetry != null)
-        {
-            pollyOptions.OnRetry = args => HandleRetry(options, args.Context, args.AttemptNumber, args.RetryDelay, args.Outcome.Exception, args.Outcome.Result);
-        }
 
         builder.AddRetry(pollyOptions);
     }
@@ -180,7 +235,10 @@ public static class PollyPipelineBuilderTranslator
         }
 
         var predicateBuilder = new PredicateBuilder<TResult>().Handle<Exception>(ex =>
-            options.ShouldHandleException?.Invoke(ex) ?? TransientExceptionClassifier.IsTransient(ex));
+        {
+            var mappedEx = MapInnerPollyException(ex, options.Name);
+            return options.ShouldHandleException?.Invoke(mappedEx) ?? TransientExceptionClassifier.IsTransient(mappedEx);
+        });
 
         if (options.ShouldHandleResult != null)
         {
@@ -195,32 +253,51 @@ public static class PollyPipelineBuilderTranslator
             BackoffType = MapBackoffType(options.BackoffType),
             UseJitter = options.BackoffType == EcoOptions.BackoffType.ExponentialWithJitter,
             Name = options.Name,
-            ShouldHandle = predicateBuilder
+            ShouldHandle = predicateBuilder,
+            OnRetry = args => HandleRetry(
+                options,
+                args.Context,
+                args.AttemptNumber,
+                args.RetryDelay,
+                args.Outcome.Exception,
+                args.Outcome.Exception != null ? null : (object?)args.Outcome.Result)
         };
-
-        if (options.OnRetry != null)
-        {
-            pollyOptions.OnRetry = args => HandleRetry(options, args.Context, args.AttemptNumber, args.RetryDelay, args.Outcome.Exception, args.Outcome.Result);
-        }
 
         builder.AddRetry(pollyOptions);
     }
 
-    private static async ValueTask HandleRetry(EcoOptions.RetryStrategyOptions options, global::Polly.ResilienceContext context, int attemptNumber, TimeSpan retryDelay, Exception? exception, object? result)
+    private static async ValueTask HandleRetry(
+        EcoOptions.RetryStrategyOptions options,
+        global::Polly.ResilienceContext context,
+        int attemptNumber,
+        TimeSpan retryDelay,
+        Exception? exception,
+        object? result)
     {
-        var ecoCtx = PollyContextAdapter.GetEcosystemContext(context)
-            ?? ResilienceContext.Create(options.Name ?? "Retry", context.CancellationToken);
-        ecoCtx.AttemptNumber = attemptNumber + 1;
+        var ecoCtx = ResolveLayerEcosystemContext(context, options.Name ?? "Retry");
 
-        if (options.OnRetry != null)
+        var failedAttemptNumber = attemptNumber + 1;
+        var failedAttemptCtx = ecoCtx.WithAttemptNumber(failedAttemptNumber);
+
+        try
         {
-            var retryContext = new EcoOptions.RetryAttemptContext(
-                ecoCtx,
-                attemptNumber + 1,
-                retryDelay,
-                exception,
-                result);
-            await options.OnRetry(retryContext).ConfigureAwait(false);
+            if (options.OnRetry != null)
+            {
+                var mappedEx = MapInnerPollyException(exception, options.Name);
+                var retryContext = new EcoOptions.RetryAttemptContext(
+                    failedAttemptCtx,
+                    failedAttemptNumber,
+                    retryDelay,
+                    mappedEx,
+                    result);
+                await options.OnRetry(retryContext).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            // Advance context AttemptNumber to 1-based index of the upcoming retry execution (2, 3, ..., N+1)
+            var nextAttemptCtx = failedAttemptCtx.WithAttemptNumber(attemptNumber + 2);
+            context.Properties.Set(PollyContextAdapter.EcosystemContextKey, nextAttemptCtx);
         }
     }
 
@@ -235,7 +312,10 @@ public static class PollyPipelineBuilderTranslator
     private static void AddCircuitBreaker(global::Polly.ResiliencePipelineBuilder builder, EcoOptions.CircuitBreakerStrategyOptions options)
     {
         var predicateBuilder = new PredicateBuilder().Handle<Exception>(ex =>
-            options.ShouldHandleException?.Invoke(ex) ?? TransientExceptionClassifier.IsTransient(ex));
+        {
+            var mappedEx = MapInnerPollyException(ex, options.Name);
+            return options.ShouldHandleException?.Invoke(mappedEx) ?? TransientExceptionClassifier.IsTransient(mappedEx);
+        });
 
         if (options.ShouldHandleResult != null)
         {
@@ -246,15 +326,15 @@ public static class PollyPipelineBuilderTranslator
         {
             FailureRatio = options.FailureRatio,
             MinimumThroughput = options.MinimumThroughput,
-            SamplingDuration = options.SamplingDuration,
-            BreakDuration = options.BreakDuration,
+            SamplingDuration = TimeSpan.FromTicks(Math.Max(options.SamplingDuration.Ticks, TimeSpan.FromMilliseconds(500).Ticks)),
+            BreakDurationGenerator = _ => new ValueTask<TimeSpan>(options.BreakDuration),
             Name = options.Name,
             ShouldHandle = predicateBuilder
         };
 
         if (options.OnCircuitOpened != null)
         {
-            pollyOptions.OnOpened = args => HandleCircuitOpened(options, args.Context, args.BreakDuration, args.Outcome.Exception);
+            pollyOptions.OnOpened = args => HandleCircuitOpened(options, args.Context, args.BreakDuration, args.Outcome.Exception, args.IsManual);
         }
         if (options.OnCircuitClosed != null)
         {
@@ -271,7 +351,10 @@ public static class PollyPipelineBuilderTranslator
     private static void AddCircuitBreakerTyped<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(global::Polly.ResiliencePipelineBuilder<TResult> builder, EcoOptions.CircuitBreakerStrategyOptions options)
     {
         var predicateBuilder = new PredicateBuilder<TResult>().Handle<Exception>(ex =>
-            options.ShouldHandleException?.Invoke(ex) ?? TransientExceptionClassifier.IsTransient(ex));
+        {
+            var mappedEx = MapInnerPollyException(ex, options.Name);
+            return options.ShouldHandleException?.Invoke(mappedEx) ?? TransientExceptionClassifier.IsTransient(mappedEx);
+        });
 
         if (options.ShouldHandleResult != null)
         {
@@ -282,15 +365,15 @@ public static class PollyPipelineBuilderTranslator
         {
             FailureRatio = options.FailureRatio,
             MinimumThroughput = options.MinimumThroughput,
-            SamplingDuration = options.SamplingDuration,
-            BreakDuration = options.BreakDuration,
+            SamplingDuration = TimeSpan.FromTicks(Math.Max(options.SamplingDuration.Ticks, TimeSpan.FromMilliseconds(500).Ticks)),
+            BreakDurationGenerator = _ => new ValueTask<TimeSpan>(options.BreakDuration),
             Name = options.Name,
             ShouldHandle = predicateBuilder
         };
 
         if (options.OnCircuitOpened != null)
         {
-            pollyOptions.OnOpened = args => HandleCircuitOpened(options, args.Context, args.BreakDuration, args.Outcome.Exception);
+            pollyOptions.OnOpened = args => HandleCircuitOpened(options, args.Context, args.BreakDuration, args.Outcome.Exception, args.IsManual);
         }
         if (options.OnCircuitClosed != null)
         {
@@ -304,16 +387,23 @@ public static class PollyPipelineBuilderTranslator
         builder.AddCircuitBreaker(pollyOptions);
     }
 
-    private static async ValueTask HandleCircuitOpened(EcoOptions.CircuitBreakerStrategyOptions options, global::Polly.ResilienceContext context, TimeSpan breakDuration, Exception? exception)
+    internal static async ValueTask HandleCircuitOpened(
+        EcoOptions.CircuitBreakerStrategyOptions options,
+        global::Polly.ResilienceContext context,
+        TimeSpan breakDuration,
+        Exception? exception,
+        bool isManual)
     {
         if (options.OnCircuitOpened != null)
         {
-            var ecoCtx = PollyContextAdapter.GetEcosystemContext(context);
+            var ecoCtx = ResolveOptionalLayerEcosystemContext(context);
+            var mappedEx = MapInnerPollyException(exception, options.Name);
+            var state = isManual ? EcoOptions.CircuitBreakerState.Isolated : EcoOptions.CircuitBreakerState.Open;
             var ctx = new EcoOptions.CircuitBreakerStateContext(
                 ecoCtx,
-                EcoOptions.CircuitBreakerState.Open,
-                breakDuration,
-                exception);
+                state,
+                isManual ? null : breakDuration,
+                mappedEx);
             await options.OnCircuitOpened(ctx).ConfigureAwait(false);
         }
     }
@@ -322,12 +412,13 @@ public static class PollyPipelineBuilderTranslator
     {
         if (options.OnCircuitClosed != null)
         {
-            var ecoCtx = PollyContextAdapter.GetEcosystemContext(context);
+            var ecoCtx = ResolveOptionalLayerEcosystemContext(context);
+            var mappedEx = MapInnerPollyException(exception, options.Name);
             var ctx = new EcoOptions.CircuitBreakerStateContext(
                 ecoCtx,
                 EcoOptions.CircuitBreakerState.Closed,
                 null,
-                exception);
+                mappedEx);
             await options.OnCircuitClosed(ctx).ConfigureAwait(false);
         }
     }
@@ -336,7 +427,7 @@ public static class PollyPipelineBuilderTranslator
     {
         if (options.OnCircuitHalfOpened != null)
         {
-            var ecoCtx = PollyContextAdapter.GetEcosystemContext(context);
+            var ecoCtx = ResolveOptionalLayerEcosystemContext(context);
             var ctx = new EcoOptions.CircuitBreakerStateContext(
                 ecoCtx,
                 EcoOptions.CircuitBreakerState.HalfOpen);
@@ -344,26 +435,56 @@ public static class PollyPipelineBuilderTranslator
         }
     }
 
-    private static void AddRateLimiter(global::Polly.ResiliencePipelineBuilder builder, EcoOptions.RateLimiterStrategyOptions options)
+    private static void AddRateLimiter(global::Polly.ResiliencePipelineBuilder builder, EcoOptions.RateLimiterStrategyOptions options, List<IDisposable> disposables)
     {
-        var limiter = ResolveRateLimiter(options);
-        builder.AddRateLimiter(limiter);
+        builder.AddRateLimiter(CreatePollyRateLimiterOptions(options, disposables));
     }
 
-    private static void AddRateLimiterTyped<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(global::Polly.ResiliencePipelineBuilder<TResult> builder, EcoOptions.RateLimiterStrategyOptions options)
+    private static void AddRateLimiterTyped<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(global::Polly.ResiliencePipelineBuilder<TResult> builder, EcoOptions.RateLimiterStrategyOptions options, List<IDisposable> disposables)
     {
-        var limiter = ResolveRateLimiter(options);
-        builder.AddRateLimiter(limiter);
+        builder.AddRateLimiter(CreatePollyRateLimiterOptions(options, disposables));
     }
 
-    private static RateLimiter ResolveRateLimiter(EcoOptions.RateLimiterStrategyOptions options)
+    private static global::Polly.RateLimiting.RateLimiterStrategyOptions CreatePollyRateLimiterOptions(
+        EcoOptions.RateLimiterStrategyOptions options,
+        List<IDisposable> disposables)
+    {
+        var limiter = ResolveRateLimiter(options, disposables);
+        var pollyOptions = new global::Polly.RateLimiting.RateLimiterStrategyOptions
+        {
+            Name = options.Name,
+            RateLimiter = args => limiter.AcquireAsync(permitCount: 1, args.Context.CancellationToken)
+        };
+
+        if (options.OnRejected != null)
+        {
+            pollyOptions.OnRejected = async args =>
+            {
+                var ecoCtx = ResolveLayerEcosystemContext(args.Context, options.Name ?? "RateLimiter");
+                TimeSpan? retryAfter = args.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan metadataRetryAfter)
+                    ? metadataRetryAfter
+                    : null;
+                var rateLimiterContext = new EcoOptions.RateLimiterContext(ecoCtx, retryAfter);
+                await options.OnRejected(rateLimiterContext).ConfigureAwait(false);
+            };
+        }
+
+        return pollyOptions;
+    }
+
+    private static RateLimiter ResolveRateLimiter(EcoOptions.RateLimiterStrategyOptions options, List<IDisposable> disposables)
     {
         if (options.CustomRateLimiter != null)
         {
             return options.CustomRateLimiter;
         }
 
-        return options.LimiterType switch
+        if (options.LimiterType == EcoOptions.RateLimiterType.SlidingWindow && options.Window.Ticks < 4)
+        {
+            throw new ResilienceConfigurationException("SlidingWindow RateLimiter Window must be at least 4 ticks.");
+        }
+
+        RateLimiter limiter = options.LimiterType switch
         {
             EcoOptions.RateLimiterType.FixedWindow => new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
             {
@@ -395,12 +516,41 @@ public static class PollyPipelineBuilderTranslator
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst
             })
         };
+
+        disposables.Add(limiter);
+        return limiter;
+    }
+
+    private static ResilienceContext ResolveLayerEcosystemContext(global::Polly.ResilienceContext pollyContext, string fallbackName) =>
+        PollyContextAdapter.GetEcosystemContext(pollyContext)?.WithCancellationToken(pollyContext.CancellationToken)
+        ?? ResilienceContext.Create(fallbackName, pollyContext.CancellationToken);
+
+    private static ResilienceContext? ResolveOptionalLayerEcosystemContext(global::Polly.ResilienceContext pollyContext) =>
+        PollyContextAdapter.GetEcosystemContext(pollyContext)?.WithCancellationToken(pollyContext.CancellationToken);
+
+    [return: NotNullIfNotNull(nameof(ex))]
+    private static Exception? MapInnerPollyException(Exception? ex, string? policyName)
+    {
+        if (ex is global::Polly.Timeout.TimeoutRejectedException or global::Polly.CircuitBreaker.IsolatedCircuitException or global::Polly.CircuitBreaker.BrokenCircuitException or global::Polly.RateLimiting.RateLimiterRejectedException)
+        {
+            return PollyExceptionTranslator.Translate(ex, policyName ?? "Pipeline");
+        }
+        return ex;
     }
 
     private static void AddFallbackTyped<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(global::Polly.ResiliencePipelineBuilder<TResult> builder, EcoOptions.FallbackStrategyOptions<TResult> options)
     {
         var predicateBuilder = new PredicateBuilder<TResult>().Handle<Exception>(ex =>
-            options.ShouldHandleException?.Invoke(ex) ?? TransientExceptionClassifier.IsTransient(ex));
+        {
+            var mappedEx = MapInnerPollyException(ex, options.Name);
+            if (options.ShouldHandleException != null)
+            {
+                return options.ShouldHandleException(mappedEx);
+            }
+
+            return mappedEx is CircuitBrokenException or RateLimitRejectedException
+                || TransientExceptionClassifier.IsTransient(mappedEx);
+        });
 
         if (options.ShouldHandleResult != null)
         {
@@ -413,62 +563,127 @@ public static class PollyPipelineBuilderTranslator
             ShouldHandle = predicateBuilder,
             FallbackAction = async args =>
             {
-                var ecoCtx = PollyContextAdapter.GetEcosystemContext(args.Context)
-                    ?? ResilienceContext.Create(options.Name ?? "Fallback", args.Context.CancellationToken);
+                var ecoCtx = ResolveLayerEcosystemContext(args.Context, options.Name ?? "Fallback");
 
-                var fallbackCtx = new EcoOptions.FallbackContext(ecoCtx, args.Outcome.Exception, args.Outcome.Result);
+                var mappedEx = MapInnerPollyException(args.Outcome.Exception, options.Name);
+                object? failedResult = args.Outcome.Exception != null ? null : (object?)args.Outcome.Result;
+                var fallbackCtx = new EcoOptions.FallbackContext(ecoCtx, mappedEx, failedResult);
                 if (options.OnFallback != null)
                 {
                     await options.OnFallback(fallbackCtx).ConfigureAwait(false);
                 }
 
-                if (options.FallbackAction != null)
-                {
-                    var fallbackResult = await options.FallbackAction(fallbackCtx).ConfigureAwait(false);
-                    return Outcome.FromResult(fallbackResult);
-                }
-
-                return Outcome.FromResult(default(TResult)!);
+                var fallbackResult = options.FallbackAction != null
+                    ? await options.FallbackAction(fallbackCtx).ConfigureAwait(false)
+                    : default!;
+                return Outcome.FromResult(fallbackResult);
             }
         };
 
         builder.AddFallback(pollyOptions);
     }
 
-    private static void AddHedgingParallel<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(global::Polly.ResiliencePipelineBuilder<TResult> builder, EcoOptions.HedgingStrategyOptions<TResult> options)
+    private static void AddHedgingParallel<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(
+        global::Polly.ResiliencePipelineBuilder<TResult> builder,
+        EcoOptions.HedgingStrategyOptions<TResult> options)
     {
-        var predicateBuilder = new PredicateBuilder<TResult>().Handle<Exception>(ex =>
-            options.ShouldHandleException?.Invoke(ex) ?? TransientExceptionClassifier.IsTransient(ex));
-
-        if (options.ShouldHandleResult != null)
-        {
-            predicateBuilder.HandleResult(res => options.ShouldHandleResult(res));
-        }
-
         var pollyOptions = new global::Polly.Hedging.HedgingStrategyOptions<TResult>
         {
             MaxHedgedAttempts = options.MaxHedgedAttempts,
             Delay = options.Delay,
             Name = options.Name,
-            ShouldHandle = predicateBuilder
+            ShouldHandle = args =>
+            {
+                if (args.Outcome.Exception is OperationCanceledException)
+                {
+                    var isCallerCanceled = PollyContextAdapter.GetEcosystemContext(args.Context) is { CancellationToken.IsCancellationRequested: true };
+                    return ValueTask.FromResult(!isCallerCanceled);
+                }
+
+                if (args.Outcome.Exception != null)
+                {
+                    var mappedEx = MapInnerPollyException(args.Outcome.Exception, options.Name);
+                    var handled = options.ShouldHandleException?.Invoke(mappedEx)
+                        ?? TransientExceptionClassifier.IsTransient(mappedEx);
+                    return ValueTask.FromResult(handled);
+                }
+
+                if (options.ShouldHandleResult is { } shouldHandleResult)
+                {
+                    var handled = shouldHandleResult(args.Outcome.Result!);
+                    return ValueTask.FromResult(handled);
+                }
+
+                return ValueTask.FromResult(false);
+            }
         };
 
-        if (options.OnHedging != null)
+        if (options.HedgedActionGenerator != null)
         {
-            pollyOptions.OnHedging = async args =>
+            pollyOptions.ActionGenerator = args =>
             {
-                var ecoCtx = PollyContextAdapter.GetEcosystemContext(args.ActionContext)
-                    ?? ResilienceContext.Create(options.Name ?? "Hedging", args.ActionContext.CancellationToken);
-                var hedgeCtx = new EcoOptions.HedgingContext(ecoCtx, args.AttemptNumber);
-                await options.OnHedging(hedgeCtx).ConfigureAwait(false);
+                var baseEcoCtx = ResolveLayerEcosystemContext(args.PrimaryContext, options.Name ?? "Hedging");
+                var branchEcoCtx = baseEcoCtx
+                    .WithCancellationToken(args.ActionContext.CancellationToken)
+                    .WithAttemptNumber(args.AttemptNumber + 1);
+                args.ActionContext.Properties.Set(PollyContextAdapter.EcosystemContextKey, branchEcoCtx);
+
+                var hedgeCtx = new EcoOptions.HedgingContext(branchEcoCtx, args.AttemptNumber);
+                var customAction = options.HedgedActionGenerator(hedgeCtx);
+                if (customAction == null)
+                {
+                    return () => args.Callback(args.ActionContext);
+                }
+
+                return async () =>
+                {
+                    using var scope = ResilienceExecutionContextScope.SetCurrentToken(args.ActionContext.CancellationToken);
+                    try
+                    {
+                        var res = await customAction().ConfigureAwait(false);
+                        return Outcome.FromResult(res);
+                    }
+                    catch (Exception ex)
+                    {
+                        return Outcome.FromException<TResult>(ex);
+                    }
+                };
             };
         }
+
+        // Isolate the per-branch attempt context in ActionContext properties and report 1-based hedged attempt index
+        pollyOptions.OnHedging = async args =>
+        {
+            var baseEcoCtx = ResolveLayerEcosystemContext(args.PrimaryContext, options.Name ?? "Hedging");
+            var hedgedAttemptIndex = args.AttemptNumber + 1;
+            var branchEcoCtx = baseEcoCtx
+                .WithCancellationToken(args.ActionContext.CancellationToken)
+                .WithAttemptNumber(args.AttemptNumber + 2);
+            args.ActionContext.Properties.Set(PollyContextAdapter.EcosystemContextKey, branchEcoCtx);
+
+            if (options.OnHedging != null)
+            {
+                var hedgeCtx = new EcoOptions.HedgingContext(branchEcoCtx, hedgedAttemptIndex);
+                await options.OnHedging(hedgeCtx).ConfigureAwait(false);
+            }
+        };
 
         builder.AddHedging(pollyOptions);
     }
 
     private static void AddHedgingFallback(global::Polly.ResiliencePipelineBuilder builder, EcoOptions.HedgingStrategyOptions options)
     {
+        var predicateBuilder = new PredicateBuilder().Handle<Exception>(ex =>
+        {
+            var mappedEx = MapInnerPollyException(ex, options.Name);
+            return options.ShouldHandleException?.Invoke(mappedEx) ?? TransientExceptionClassifier.IsTransient(mappedEx);
+        });
+
+        if (options.ShouldHandleResult != null)
+        {
+            predicateBuilder.HandleResult(res => options.ShouldHandleResult(res));
+        }
+
         var retryOptions = new global::Polly.Retry.RetryStrategyOptions
         {
             MaxRetryAttempts = options.MaxHedgedAttempts,
@@ -476,8 +691,7 @@ public static class PollyPipelineBuilderTranslator
             BackoffType = DelayBackoffType.Constant,
             UseJitter = false,
             Name = options.Name ?? "Hedging",
-            ShouldHandle = new PredicateBuilder().Handle<Exception>(ex =>
-                options.ShouldHandleException?.Invoke(ex) ?? TransientExceptionClassifier.IsTransient(ex))
+            ShouldHandle = predicateBuilder
         };
 
         builder.AddRetry(retryOptions);
@@ -485,6 +699,17 @@ public static class PollyPipelineBuilderTranslator
 
     private static void AddHedgingFallbackTyped<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(global::Polly.ResiliencePipelineBuilder<TResult> builder, EcoOptions.HedgingStrategyOptions options)
     {
+        var predicateBuilder = new PredicateBuilder<TResult>().Handle<Exception>(ex =>
+        {
+            var mappedEx = MapInnerPollyException(ex, options.Name);
+            return options.ShouldHandleException?.Invoke(mappedEx) ?? TransientExceptionClassifier.IsTransient(mappedEx);
+        });
+
+        if (options.ShouldHandleResult != null)
+        {
+            predicateBuilder.HandleResult(res => options.ShouldHandleResult(res));
+        }
+
         var retryOptions = new global::Polly.Retry.RetryStrategyOptions<TResult>
         {
             MaxRetryAttempts = options.MaxHedgedAttempts,
@@ -492,8 +717,7 @@ public static class PollyPipelineBuilderTranslator
             BackoffType = DelayBackoffType.Constant,
             UseJitter = false,
             Name = options.Name ?? "Hedging",
-            ShouldHandle = new PredicateBuilder<TResult>().Handle<Exception>(ex =>
-                options.ShouldHandleException?.Invoke(ex) ?? TransientExceptionClassifier.IsTransient(ex))
+            ShouldHandle = predicateBuilder
         };
 
         builder.AddRetry(retryOptions);

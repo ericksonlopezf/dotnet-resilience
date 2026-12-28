@@ -7,7 +7,7 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <IsAotCompatible>false</IsAotCompatible>
     <EnableTrimAnalyzer>false</EnableTrimAnalyzer>
-    <NoWarn>$(NoWarn);CS1718;CA1859;IL2026;IL3050</NoWarn>
+    <NoWarn>$(NoWarn);CS1718;CA1859</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>

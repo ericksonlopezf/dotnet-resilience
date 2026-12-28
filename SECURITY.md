@@ -6,9 +6,9 @@ We provide security updates and patches for the following versions of `EricksonL
 
 | Version | Supported | Target Frameworks | Notes |
 |---|:---:|---|---|
-| `2.0.x` | :white_check_mark: | `.NET 8.0` (`net8.0`), `.NET 9.0` (`net9.0`), `.NET 10.0` (`net10.0`) | Current active release line. |
-| `1.0.x` | :warning: | `.NET 8.0` (`net8.0`), `.NET 9.0` (`net9.0`), `.NET 10.0` (`net10.0`) | Maintenance mode (critical security fixes only). |
-| `< 1.0.0` | :x: | Pre-release | Not supported. |
+| `3.0.x` | :white_check_mark: | `.NET 10.0 LTS` (`net10.0`) | Current active release line. |
+| `2.0.x` | :warning: | `.NET 8.0` (`net8.0`), `.NET 9.0` (`net9.0`), `.NET 10.0` (`net10.0`) | Maintenance mode (critical security fixes only). |
+| `< 2.0.0` | :x: | Legacy / Pre-release | Not supported. |
 
 ---
 
@@ -33,19 +33,19 @@ If you discover a security vulnerability within `EricksonLopez.Resilience`, plea
 
 ## Supply Chain Security
 
-1. **Strong Name Signing**: All published assemblies are strongly named using an RSA key (`EricksonLopez.snk`). In CI environments, the key is restored from the `SNK_KEY` GitHub Secret (Base64-encoded) before compilation, guaranteeing binary authenticity and tamper evidence.
-2. **Deterministic Builds & SourceLink**: Builds use `PublishRepositoryUrl=true`, `EmbedUntrackedSources=true`, and `IncludeSymbols=true` (`.snupkg` format) to embed source maps and emit symbol packages mapped to exact Git commit SHAs.
-3. **NuGet OIDC Trusted Publishing**: Packages are published via `publish.yml` using OpenID Connect (OIDC) authentication (`NuGet/login@v1` with `id-token: write` permission), eliminating static, long-lived API keys from CI secrets.
-4. **Sigstore Provenance Attestation**: Published packages are attested with cryptographically verifiable build provenance generated via `actions/attest-build-provenance@v2.2.3` (`attestations: write`), guaranteeing that packages originated from this official repository workflow run.
-5. **NuGet Vulnerability Audit**: Direct dependency vulnerability scanning is enabled across all projects (`<NuGetAuditMode>direct</NuGetAuditMode>`, `<NuGetAuditLevel>high</NuGetAuditLevel>`), flagging known CVEs at compilation time.
+1. **Strong Name Identity**: All published assemblies are strongly named using `EricksonLopez.snk` for assembly identity stability on .NET runtimes; cryptographic supply-chain provenance is enforced via Sigstore build attestations and NuGet OIDC Trusted Publishing.
+2. **Deterministic Builds & SourceLink**: Builds use `ContinuousIntegrationBuild=true` in CI, `PublishRepositoryUrl=true`, `EmbedUntrackedSources=true`, and `IncludeSymbols=true` (`.snupkg` format) to embed source maps and emit symbol packages mapped to exact Git commit SHAs.
+3. **NuGet OIDC Trusted Publishing**: Packages are published via `publish.yml` using OpenID Connect (OIDC) authentication (`NuGet/login` pinned by full commit SHA with `id-token: write` permission), eliminating static, long-lived API keys from CI secrets.
+4. **Sigstore Provenance Attestation**: Published packages are attested with cryptographically verifiable build provenance generated via `actions/attest-build-provenance` (`attestations: write`), guaranteeing that packages originated from this official repository workflow run.
+5. **NuGet Vulnerability Audit**: Direct and transitive dependency vulnerability scanning (`<NuGetAuditMode>all</NuGetAuditMode>`, `<NuGetAuditLevel>low</NuGetAuditLevel>`) flags known CVEs at restore and build time without suppressing `NU1901`–`NU1904`.
 
 ---
 
 ## Security Architecture & Boundaries
 
 1. **Thread Safety**: All pipeline registries (`ResiliencePipelineRegistry`, `ResiliencePolicyRegistry`) and execution engines are thread-safe and safe for high-concurrency multi-threaded environments.
-2. **Context & State Isolation**: `ResilienceContext` instances carry transient metadata and cancellation tokens. They should not be shared across concurrent un-related operations.
-3. **No Secret Leakage**: `ResilienceActivitySource` and `ResilienceMeter` emit semantic span tags and metrics containing operation names, policy names, and tenant identifiers. Sensitive payload data is never captured or serialized into telemetry tags.
+2. **Context & State Isolation**: `ResilienceContext` instances carry transient metadata and cancellation tokens. Pooled `Polly.ResilienceContext` instances clear properties upon return, preventing cross-tenant metadata bleed.
+3. **Secret & PII Redaction**: `ResilienceActivitySource` defaults `EnrichWithPayload = false` and applies AOT-safe source-generated regex redaction (`SanitizeString` with bounded match timeouts) across exception messages, stack traces, and opt-in payloads. `ResilienceMeter` enforces bounded cardinality and never emits `CorrelationId` on metric dimensions.
 4. **Denial of Service Prevention**:
    - `RateLimiterStrategy` provides deterministic request shedding under saturation.
    - `TimeoutStrategy` guarantees execution timeouts across distributed calls.

@@ -21,7 +21,7 @@ public sealed class ResiliencePolicyTests
     }
 
     [Fact]
-    public void ConcreteResiliencePolicy_ImplementsContractCorrectly()
+    public void ConcreteResiliencePolicy_WhenInherited_ImplementsContractCorrectly()
     {
         // Arrange
         var policy = new TestPolicy();

@@ -1,0 +1,5 @@
+<!-- Copyright © Erickson Lopez. MIT License. -->
+<linker>
+  <!-- v3.0.0 DbExceptionTransientClassifier inspects standard BCL System.Data.Common.DbException properties without reflection.
+       No external third-party ADO.NET driver assemblies are force-rooted so PublishTrimmed=true and PublishAot=true succeed without IL2007 errors. -->
+</linker>

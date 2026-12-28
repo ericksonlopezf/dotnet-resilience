@@ -1,19 +1,24 @@
-# Level 08: Customization — Typed Policies & Generic Pipelines
+# Level 08: Customization — Typed Policies, Custom Classifiers & Seam Replacement
 
-## 1. Strongly-Typed Reusable Policies
+## 1. Strongly-Typed Reusable Policies (`Level8Customization.cs`)
 Encapsulate complex strategy chains into reusable, strongly-typed policy definitions deriving from `ResiliencePolicy`:
 
 ```csharp
 using System;
-using EricksonLopez.Resilience.Builder;
+using EricksonLopez.Resilience;
+using EricksonLopez.Resilience.DependencyInjection;
+using EricksonLopez.Resilience.Extensions;
 using EricksonLopez.Resilience.Options;
 using EricksonLopez.Resilience.Policies;
 using Microsoft.Extensions.DependencyInjection;
 
+var services = new ServiceCollection();
+services.AddEricksonLopezResilience();
+services.AddResiliencePolicy<EnterprisePaymentResiliencePolicy>();
+
 public sealed class EnterprisePaymentResiliencePolicy : ResiliencePolicy
 {
     public const string PolicyName = "EnterprisePaymentPolicy";
-
     public override string Name => PolicyName;
 
     public override void Configure(IResiliencePipelineBuilder builder)
@@ -35,44 +40,37 @@ public sealed class EnterprisePaymentResiliencePolicy : ResiliencePolicy
             });
     }
 }
-
-// DI Registration:
-services.AddResiliencePolicy<EnterprisePaymentResiliencePolicy>();
 ```
 
 ---
 
-## 2. Strongly-Typed Pipelines with Fallback & Hedging
-For operations that return a specific `TResult`, use `ResiliencePipelineBuilder<TResult>` with fallback and speculative parallel hedging:
+## 2. Strongly-Typed Pipelines, Fallback, Hedging & Registry
+Use `ResiliencePipelineBuilder<TResult>` with `AddFallback`, `AddHedging` (`HedgedActionGenerator`), and `ResiliencePipelineRegistry` (`DisposeAsync`):
 
 ```csharp
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using EricksonLopez.Resilience;
 using EricksonLopez.Resilience.Builder;
 using EricksonLopez.Resilience.Polly.Registration;
+using EricksonLopez.Resilience.Registry;
 
 PollyResilienceRegistration.RegisterTypedPipeline<string>();
 
 var typedPipeline = new ResiliencePipelineBuilder<string>("CatalogSearchPipeline")
+    .AddFallback(opt => opt.FallbackAction = _ => ValueTask.FromResult("Cached Catalog Results [Offline Mode]"))
     .AddTimeout(TimeSpan.FromSeconds(2))
-    .AddFallback(opt =>
-    {
-        opt.FallbackAction = ctx => ValueTask.FromResult("Cached Catalog Results [Offline Mode]");
-    })
     .Build();
 
-var result = await typedPipeline.ExecuteAsync(async ct =>
-{
-    throw new TimeoutException("Database read timeout");
-}, cancellationToken);
-
-// Returns: "Cached Catalog Results [Offline Mode]"
+await using var registry = new ResiliencePipelineRegistry();
+registry.Register("catalog-search", typedPipeline);
 ```
 
 ---
 
-## 3. Unit Testing with `PassthroughResiliencePipeline`
-Execute unit tests without strategy overhead or background timers using `PassthroughResiliencePipeline`:
-
-```csharp
-IResiliencePipeline testPipeline = new PassthroughResiliencePipeline("UnitTest");
-var result = await testPipeline.ExecuteAsync(async ct => await service.ComputeAsync(ct));
-```
+## 3. Passthrough Testing, Custom Classifiers & Custom `RateLimiter`
+- **Unit Testing**: `PassthroughResiliencePipeline.Instance`, `new PassthroughResiliencePipeline<string>("TypedUnitTestingPipeline")`, and `PassthroughResiliencePipeline.For<int>()`.
+- **Policy Registry**: `ResiliencePolicyRegistry.Register` / `TryGetPolicy`.
+- **Custom Classifiers**: Implement `IResultRetryClassifier` and `IDatabaseTransientClassifier` (`DbExceptionTransientClassifier.Instance`, `DelegateDatabaseTransientClassifier`, `ResultRetryClassifier.RegisterDatabaseClassifier`).
+- **Custom RateLimiter & DI**: `RateLimiterStrategyOptions.CustomRateLimiter`, `AddResiliencePolicy(name, (b, sp) => ...)`, and `AddResiliencePipeline<TResult>(name, (b, sp) => ...)`.

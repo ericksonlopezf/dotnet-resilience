@@ -1,12 +1,10 @@
 # Level 06: Error Handling — Deterministic Classifiers & Exception Hierarchy
 
-## 1. ResultRetryClassifier & Error Invariants
+## 1. `ResultRetryClassifier` & Error Invariants (`Level6ErrorHandling.cs`)
 `ResultRetryClassifier` is the central deterministic classifier evaluated by retry and circuit breaker strategies:
 
 ```csharp
 using System;
-using System.IO;
-using System.Net.Http;
 using System.Net.Sockets;
 using EricksonLopez.Resilience.Classification;
 using EricksonLopez.Result;
@@ -14,16 +12,15 @@ using EricksonLopez.Result;
 var classifier = ResultRetryClassifier.Instance;
 
 // Runtime Exceptions:
-classifier.ClassifyException(new SocketException(10054)); // -> RetryabilityDecision.Retry
-classifier.ClassifyException(new TimeoutException());       // -> RetryabilityDecision.Retry
+classifier.ClassifyException(new SocketException(10054));     // -> RetryabilityDecision.Retry
+classifier.ClassifyException(new TimeoutException());           // -> RetryabilityDecision.Retry
 classifier.ClassifyException(new OperationCanceledException()); // -> RetryabilityDecision.DoNotRetry
-classifier.ClassifyException(new ArgumentException());      // -> RetryabilityDecision.DoNotRetry
+classifier.ClassifyException(new ArgumentNullException());      // -> RetryabilityDecision.DoNotRetry
 
 // Domain Error Objects:
-classifier.ClassifyError(Error.Infrastructure("Db.Fail", "Timeout")); // -> RetryabilityDecision.Retry
-classifier.ClassifyError(Error.Unavailable("Svc.Busy", "Busy"));     // -> RetryabilityDecision.Retry
-classifier.ClassifyError(Error.Validation("Card.Invalid", "Invalid"));// -> RetryabilityDecision.DoNotRetry
-classifier.ClassifyError(Error.Domain("User.Inactive", "Inactive"));  // -> RetryabilityDecision.DoNotRetry
+classifier.ClassifyError(Error.Infrastructure("Db.Unavailable", "Connection failed")); // -> RetryabilityDecision.Retry
+classifier.ClassifyError(Error.Domain("User.Inactive", "Account suspended"));          // -> RetryabilityDecision.DoNotRetry
+classifier.ClassifyError(Error.Validation("Email.Invalid", "Invalid email format"));   // -> RetryabilityDecision.DoNotRetry
 ```
 
 ---
@@ -32,7 +29,7 @@ classifier.ClassifyError(Error.Domain("User.Inactive", "Inactive"));  // -> Retr
 All resilience exceptions derive cleanly from `ResilienceException`:
 
 ```mermaid
-graph TD
+flowchart TD
     ResilienceException["ResilienceException (Base)"]
     ResilienceException --> CircuitBrokenException["CircuitBrokenException (Circuit Open)"]
     ResilienceException --> RateLimitRejectedException["RateLimitRejectedException (Quota Exceeded)"]
@@ -41,26 +38,35 @@ graph TD
     ResilienceException --> ResilienceConfigurationException["ResilienceConfigurationException (Invalid Strategy Options)"]
 ```
 
-### Interception Example
+### Interception & Constructor Metadata
 ```csharp
+using System;
+using System.Threading.Tasks;
+using EricksonLopez.Resilience;
+using EricksonLopez.Resilience.Exceptions;
+
 try
 {
-    await executor.ExecuteAsync("billing-policy", async ct => await CallRemoteServiceAsync(ct));
+    await executor.ExecuteAsync("billing-policy", ct => ValueTask.CompletedTask);
 }
 catch (CircuitBrokenException ex)
 {
-    logger.LogWarning("Circuit {Policy} is open. Retry after {RetryAfter}s", ex.PolicyName, ex.RetryAfter?.TotalSeconds);
+    Console.WriteLine($"Circuit '{ex.PolicyName}' open; retry after {ex.RetryAfter?.TotalSeconds}s");
 }
 catch (RateLimitRejectedException ex)
 {
-    logger.LogWarning("Rate limit exceeded for policy {Policy}", ex.PolicyName);
+    Console.WriteLine($"Rate limit exceeded for '{ex.PolicyName}'; retry after {ex.RetryAfter?.TotalSeconds}s");
 }
 catch (ResilienceTimeoutException ex)
 {
-    logger.LogWarning("Operation timed out after {Timeout}ms", ex.Timeout.TotalMilliseconds);
+    Console.WriteLine($"Timed out after {ex.Timeout.TotalMilliseconds}ms in '{ex.PolicyName}'");
 }
 catch (ResiliencePolicyNotFoundException ex)
 {
-    logger.LogError("Policy {Policy} was not configured during DI startup", ex.PolicyName);
+    Console.WriteLine($"Policy '{ex.PolicyName}' was not registered");
+}
+catch (ResilienceConfigurationException ex)
+{
+    Console.WriteLine($"Invalid strategy configuration: {ex.Message}");
 }
 ```

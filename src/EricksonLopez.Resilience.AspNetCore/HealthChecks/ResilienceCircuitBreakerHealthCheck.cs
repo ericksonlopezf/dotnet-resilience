@@ -21,8 +21,8 @@ public sealed class ResilienceCircuitBreakerHealthCheck : IHealthCheck
     /// </summary>
     /// <param name="policyName">The logical policy name.</param>
     /// <param name="stateAccessor">The delegate returning the current circuit breaker state.</param>
-    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="stateAccessor"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="stateAccessor"/> is <see langword="null"/>.</exception>
     public ResilienceCircuitBreakerHealthCheck(string policyName, Func<CircuitBreakerState> stateAccessor)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policyName);
@@ -30,10 +30,36 @@ public sealed class ResilienceCircuitBreakerHealthCheck : IHealthCheck
         _stateAccessor = stateAccessor ?? throw new ArgumentNullException(nameof(stateAccessor));
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Evaluates the current circuit breaker state for the configured resilience policy and returns the corresponding health check result.
+    /// </summary>
+    /// <param name="context">The health check context containing registration metadata.</param>
+    /// <param name="cancellationToken">A cancellation token accepted to satisfy the <see cref="IHealthCheck"/> contract; not observed during synchronous state evaluation.</param>
+    /// <returns>
+    /// A completed <see cref="Task{TResult}"/> containing <see cref="HealthStatus.Healthy"/> when closed,
+    /// <see cref="HealthStatus.Degraded"/> when half-open, or the configured failure status when open, isolated, or evaluation fails.
+    /// </returns>
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        var state = _stateAccessor();
+        var failureStatus = context?.Registration?.FailureStatus ?? HealthStatus.Unhealthy;
+        CircuitBreakerState state;
+        try
+        {
+            state = _stateAccessor();
+        }
+        catch (Exception ex)
+        {
+            var errorData = new Dictionary<string, object>
+            {
+                ["resilience.policy"] = _policyName
+            };
+            return Task.FromResult(new HealthCheckResult(
+                failureStatus,
+                $"Circuit breaker '{_policyName}' state evaluation failed.",
+                ex,
+                errorData));
+        }
+
         var data = new Dictionary<string, object>
         {
             ["resilience.policy"] = _policyName,
@@ -44,9 +70,9 @@ public sealed class ResilienceCircuitBreakerHealthCheck : IHealthCheck
         {
             CircuitBreakerState.Closed => Task.FromResult(HealthCheckResult.Healthy($"Circuit breaker '{_policyName}' is Closed (operational).", data)),
             CircuitBreakerState.HalfOpen => Task.FromResult(HealthCheckResult.Degraded($"Circuit breaker '{_policyName}' is Half-Open (probing).", data: data)),
-            CircuitBreakerState.Open => Task.FromResult(HealthCheckResult.Unhealthy($"Circuit breaker '{_policyName}' is Open (fast-rejecting).", data: data)),
-            CircuitBreakerState.Isolated => Task.FromResult(HealthCheckResult.Unhealthy($"Circuit breaker '{_policyName}' is Isolated (manually disabled).", data: data)),
-            _ => Task.FromResult(HealthCheckResult.Unhealthy($"Circuit breaker '{_policyName}' is in an unknown state.", data: data))
+            CircuitBreakerState.Open => Task.FromResult(new HealthCheckResult(failureStatus, $"Circuit breaker '{_policyName}' is Open (fast-rejecting).", exception: null, data: data)),
+            CircuitBreakerState.Isolated => Task.FromResult(new HealthCheckResult(failureStatus, $"Circuit breaker '{_policyName}' is Isolated (manually disabled).", exception: null, data: data)),
+            _ => Task.FromResult(new HealthCheckResult(failureStatus, $"Circuit breaker '{_policyName}' is in an unknown state.", exception: null, data: data))
         };
     }
 }

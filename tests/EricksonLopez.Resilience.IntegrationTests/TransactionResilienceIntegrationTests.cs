@@ -58,7 +58,7 @@ public sealed class TransactionResilienceIntegrationTests
     }
 
     [Fact]
-    public async Task ResilientTransactionExecution_CreatesNewTransactionScopePerRetryAttempt()
+    public async Task ResilientTransactionExecution_OnRetry_CreatesNewTransactionScopePerRetryAttempt()
     {
         // Arrange
         var builder = new ResiliencePipelineBuilder("db-tx-policy");

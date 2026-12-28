@@ -14,10 +14,10 @@ To prevent double-charging or duplicate entity creation, **Resilience must prese
 
 ```mermaid
 flowchart TD
-    Client[Client Request] --> ResilientLoop[Resilience Retry Loop]
-    ResilientLoop -->|Same IdempotencyKey across Attempts 1, 2, 3| IdempotencyCheck[Idempotency Store Check]
-    IdempotencyCheck -->|Already Executed| ReturnCached[Return Cached Result]
-    IdempotencyCheck -->|New Request| ExecuteLogic[Execute Domain Mutation]
+    Client["Client Request"] --> ResilientLoop["Resilience Retry Loop"]
+    ResilientLoop -->|"Same IdempotencyKey across Attempts 1, 2, 3"| IdempotencyCheck["Idempotency Store Check"]
+    IdempotencyCheck -->|"Already Executed"| ReturnCached["Return Cached Result"]
+    IdempotencyCheck -->|"New Request"| ExecuteLogic["Execute Domain Mutation"]
 ```
 
 1. **Attempt 1**: Generates or receives `IdempotencyKey: "ORD-998811"`. The network drops right as the database commits.
@@ -54,12 +54,12 @@ public sealed class ResilientOrderProcessor
         // Execute inside resilience pipeline — the idempotency key remains constant across all retry attempts
         return await _executor.ExecuteAsync(
             "order-creation-policy",
-            async ctx =>
+            async ct =>
             {
                 return await _idempotencyService.ExecuteIdempotentAsync(
                     idempotencyKey,
-                    async ct => await SubmitOrderToDatabaseAsync(request, ct),
-                    ctx.CancellationToken);
+                    async innerCt => await SubmitOrderToDatabaseAsync(request, innerCt),
+                    ct);
             },
             cancellationToken);
     }

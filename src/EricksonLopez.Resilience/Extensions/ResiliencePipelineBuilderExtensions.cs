@@ -12,14 +12,14 @@ namespace EricksonLopez.Resilience.Extensions;
 public static class ResiliencePipelineBuilderExtensions
 {
     /// <summary>
-    /// Adds a retry strategy configured to evaluate <see cref="EricksonLopez.Result.Result{T}"/>,
-    /// <see cref="EricksonLopez.Result.Result"/>, and domain errors for transient retryability.
+    /// Appends a retry stage evaluating <see cref="EricksonLopez.Result.Result{T}"/>,
+    /// <see cref="EricksonLopez.Result.Result"/>, and domain errors via <paramref name="classifier"/>.
     /// </summary>
-    /// <param name="builder">The pipeline builder.</param>
-    /// <param name="configure">An optional configuration action for fine-tuning retry options.</param>
-    /// <param name="classifier">An optional custom classifier instance.</param>
-    /// <returns>The pipeline builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <param name="builder">Target pipeline builder.</param>
+    /// <param name="configure">Optional delegate applied after binding <see cref="RetryStrategyOptions.ShouldHandleException"/> and <see cref="RetryStrategyOptions.ShouldHandleResult"/>.</param>
+    /// <param name="classifier">Classifier deciding retryability; defaults to <see cref="ResultRetryClassifier.Instance"/> when <see langword="null"/>.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
     public static IResiliencePipelineBuilder AddResultRetry(
         this IResiliencePipelineBuilder builder,
         Action<RetryStrategyOptions>? configure = null,
@@ -39,15 +39,15 @@ public static class ResiliencePipelineBuilderExtensions
     }
 
     /// <summary>
-    /// Adds a retry strategy configured to evaluate <see cref="EricksonLopez.Result.Result{T}"/>,
-    /// <see cref="EricksonLopez.Result.Result"/>, and domain errors for transient retryability in a typed pipeline.
+    /// Appends a retry stage evaluating <see cref="EricksonLopez.Result.Result{T}"/>,
+    /// <see cref="EricksonLopez.Result.Result"/>, and domain errors via <paramref name="classifier"/> to a typed pipeline.
     /// </summary>
-    /// <typeparam name="TResult">The result type of the pipeline.</typeparam>
-    /// <param name="builder">The pipeline builder.</param>
-    /// <param name="configure">An optional configuration action for fine-tuning retry options.</param>
-    /// <param name="classifier">An optional custom classifier instance.</param>
-    /// <returns>The pipeline builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <typeparam name="TResult">Return type produced by operations in the typed pipeline.</typeparam>
+    /// <param name="builder">Target typed pipeline builder.</param>
+    /// <param name="configure">Optional delegate applied after binding classification predicates.</param>
+    /// <param name="classifier">Classifier deciding retryability; defaults to <see cref="ResultRetryClassifier.Instance"/> when <see langword="null"/>.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
     public static ResiliencePipelineBuilder<TResult> AddResultRetry<TResult>(
         this ResiliencePipelineBuilder<TResult> builder,
         Action<RetryStrategyOptions>? configure = null,
@@ -67,11 +67,11 @@ public static class ResiliencePipelineBuilderExtensions
     }
 
     /// <summary>
-    /// Adds a standard resilience pipeline preset comprising timeout, retry with exponential jitter, and a circuit breaker.
+    /// Appends the standard preset: 30s timeout, 3 result-aware retries with 1s exponential-jitter backoff, and a result-aware circuit breaker.
     /// </summary>
-    /// <param name="builder">The pipeline builder.</param>
-    /// <returns>The pipeline builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <param name="builder">Target pipeline builder.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
     public static IResiliencePipelineBuilder AddStandardResilience(this IResiliencePipelineBuilder builder)
     {
         return builder
@@ -82,16 +82,19 @@ public static class ResiliencePipelineBuilderExtensions
                 opt.Delay = TimeSpan.FromSeconds(1);
                 opt.BackoffType = BackoffType.ExponentialWithJitter;
             })
-            .AddCircuitBreaker(new CircuitBreakerStrategyOptions());
+            .AddCircuitBreaker(new CircuitBreakerStrategyOptions
+            {
+                ShouldHandleResult = static res => ResultRetryClassifier.Instance.ClassifyResult(res) == RetryabilityDecision.Retry
+            });
     }
 
     /// <summary>
-    /// Adds a standard resilience pipeline preset comprising timeout, retry with exponential jitter, and a circuit breaker to a typed pipeline.
+    /// Appends the standard preset (30s timeout, 3 result-aware retries with 1s exponential-jitter backoff, and circuit breaker) to a typed pipeline.
     /// </summary>
-    /// <typeparam name="TResult">The result type of the pipeline.</typeparam>
-    /// <param name="builder">The pipeline builder.</param>
-    /// <returns>The pipeline builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <typeparam name="TResult">Return type produced by operations in the typed pipeline.</typeparam>
+    /// <param name="builder">Target typed pipeline builder.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
     public static ResiliencePipelineBuilder<TResult> AddStandardResilience<TResult>(this ResiliencePipelineBuilder<TResult> builder)
     {
         return builder
@@ -102,17 +105,21 @@ public static class ResiliencePipelineBuilderExtensions
                 opt.Delay = TimeSpan.FromSeconds(1);
                 opt.BackoffType = BackoffType.ExponentialWithJitter;
             })
-            .AddCircuitBreaker(new CircuitBreakerStrategyOptions());
+            .AddCircuitBreaker(new CircuitBreakerStrategyOptions
+            {
+                ShouldHandleResult = static res => ResultRetryClassifier.Instance.ClassifyResult(res) == RetryabilityDecision.Retry
+            });
     }
 
     /// <summary>
-    /// Adds a database resilience preset optimized for transient connection drops and transient serialization failures.
+    /// Appends a database preset: overall timeout (default 15s) paired with exponential-jitter retries (200ms initial, 2s max delay) for transient faults.
     /// </summary>
-    /// <param name="builder">The pipeline builder.</param>
-    /// <param name="timeout">The optional overall execution timeout duration.</param>
-    /// <param name="maxRetries">The maximum number of retry attempts.</param>
-    /// <returns>The pipeline builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <param name="builder">Target pipeline builder.</param>
+    /// <param name="timeout">Overall execution timeout; defaults to 15 seconds when <see langword="null"/>.</param>
+    /// <param name="maxRetries">Maximum retry attempts after the initial execution; defaults to 3.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.ResilienceConfigurationException"><paramref name="timeout"/> is less than or equal to <see cref="TimeSpan.Zero"/>, or <paramref name="maxRetries"/> is negative.</exception>
     public static IResiliencePipelineBuilder AddDatabaseResilience(
         this IResiliencePipelineBuilder builder,
         TimeSpan? timeout = null,
@@ -130,14 +137,15 @@ public static class ResiliencePipelineBuilderExtensions
     }
 
     /// <summary>
-    /// Adds a database resilience preset optimized for transient connection drops and transient serialization failures to a typed pipeline.
+    /// Appends a database preset (default 15s timeout and 200ms..2s exponential-jitter retries) to a typed pipeline.
     /// </summary>
-    /// <typeparam name="TResult">The result type of the pipeline.</typeparam>
-    /// <param name="builder">The pipeline builder.</param>
-    /// <param name="timeout">The optional overall execution timeout duration.</param>
-    /// <param name="maxRetries">The maximum number of retry attempts.</param>
-    /// <returns>The pipeline builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <typeparam name="TResult">Return type produced by operations in the typed pipeline.</typeparam>
+    /// <param name="builder">Target typed pipeline builder.</param>
+    /// <param name="timeout">Overall execution timeout; defaults to 15 seconds when <see langword="null"/>.</param>
+    /// <param name="maxRetries">Maximum retry attempts after the initial execution; defaults to 3.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.ResilienceConfigurationException"><paramref name="timeout"/> is less than or equal to <see cref="TimeSpan.Zero"/>, or <paramref name="maxRetries"/> is negative.</exception>
     public static ResiliencePipelineBuilder<TResult> AddDatabaseResilience<TResult>(
         this ResiliencePipelineBuilder<TResult> builder,
         TimeSpan? timeout = null,
@@ -155,12 +163,13 @@ public static class ResiliencePipelineBuilderExtensions
     }
 
     /// <summary>
-    /// Adds a timeout strategy to the pipeline with the specified timeout duration.
+    /// Appends a timeout enforcement stage using <paramref name="timeout"/> as the stage deadline.
     /// </summary>
-    /// <param name="builder">The pipeline builder.</param>
-    /// <param name="timeout">The timeout duration.</param>
-    /// <returns>The pipeline builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <param name="builder">Target pipeline builder.</param>
+    /// <param name="timeout">Positive timeout duration enforced per attempt or outer pipeline execution.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.ResilienceConfigurationException"><paramref name="timeout"/> is less than or equal to <see cref="TimeSpan.Zero"/>.</exception>
     public static IResiliencePipelineBuilder AddTimeout(
         this IResiliencePipelineBuilder builder,
         TimeSpan timeout)
@@ -171,13 +180,14 @@ public static class ResiliencePipelineBuilderExtensions
     }
 
     /// <summary>
-    /// Adds a timeout strategy to the typed pipeline with the specified timeout duration.
+    /// Appends a timeout enforcement stage using <paramref name="timeout"/> to a typed pipeline.
     /// </summary>
-    /// <typeparam name="TResult">The result type of the pipeline.</typeparam>
-    /// <param name="builder">The pipeline builder.</param>
-    /// <param name="timeout">The timeout duration.</param>
-    /// <returns>The pipeline builder for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/></exception>
+    /// <typeparam name="TResult">Return type produced by operations in the typed pipeline.</typeparam>
+    /// <param name="builder">Target typed pipeline builder.</param>
+    /// <param name="timeout">Positive timeout duration enforced per attempt or outer pipeline execution.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.ResilienceConfigurationException"><paramref name="timeout"/> is less than or equal to <see cref="TimeSpan.Zero"/>.</exception>
     public static ResiliencePipelineBuilder<TResult> AddTimeout<TResult>(
         this ResiliencePipelineBuilder<TResult> builder,
         TimeSpan timeout)
@@ -185,5 +195,87 @@ public static class ResiliencePipelineBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
 
         return builder.AddTimeout(new TimeoutStrategyOptions { Timeout = timeout });
+    }
+
+    /// <summary>
+    /// Appends a <see cref="RateLimiterType.Concurrency"/> bulkhead limiting simultaneous in-flight executions.
+    /// </summary>
+    /// <param name="builder">Target pipeline builder.</param>
+    /// <param name="maxConcurrency">Positive permit count (<see cref="RateLimiterStrategyOptions.PermitLimit"/>).</param>
+    /// <param name="maxQueue">Maximum waiting callers (<see cref="RateLimiterStrategyOptions.QueueLimit"/>); 0 rejects excess load immediately.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.ResilienceConfigurationException"><paramref name="maxConcurrency"/> is less than or equal to zero, or <paramref name="maxQueue"/> is negative.</exception>
+    public static IResiliencePipelineBuilder AddBulkhead(
+        this IResiliencePipelineBuilder builder,
+        int maxConcurrency,
+        int maxQueue = 0)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.AddRateLimiter(new RateLimiterStrategyOptions
+        {
+            LimiterType = RateLimiterType.Concurrency,
+            PermitLimit = maxConcurrency,
+            QueueLimit = maxQueue
+        });
+    }
+
+    /// <summary>
+    /// Appends a <see cref="RateLimiterType.Concurrency"/> limiter restricting simultaneous in-flight executions.
+    /// </summary>
+    /// <param name="builder">Target pipeline builder.</param>
+    /// <param name="maxConcurrency">Positive permit count (<see cref="RateLimiterStrategyOptions.PermitLimit"/>).</param>
+    /// <param name="maxQueue">Maximum waiting callers (<see cref="RateLimiterStrategyOptions.QueueLimit"/>); 0 rejects excess load immediately.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.ResilienceConfigurationException"><paramref name="maxConcurrency"/> is less than or equal to zero, or <paramref name="maxQueue"/> is negative.</exception>
+    public static IResiliencePipelineBuilder AddConcurrencyLimiter(
+        this IResiliencePipelineBuilder builder,
+        int maxConcurrency,
+        int maxQueue = 0)
+    {
+        return builder.AddBulkhead(maxConcurrency, maxQueue);
+    }
+
+    /// <summary>
+    /// Appends a <see cref="RateLimiterType.Concurrency"/> bulkhead to a typed pipeline.
+    /// </summary>
+    /// <typeparam name="TResult">Return type produced by operations in the typed pipeline.</typeparam>
+    /// <param name="builder">Target typed pipeline builder.</param>
+    /// <param name="maxConcurrency">Positive permit count (<see cref="RateLimiterStrategyOptions.PermitLimit"/>).</param>
+    /// <param name="maxQueue">Maximum waiting callers (<see cref="RateLimiterStrategyOptions.QueueLimit"/>); 0 rejects excess load immediately.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.ResilienceConfigurationException"><paramref name="maxConcurrency"/> is less than or equal to zero, or <paramref name="maxQueue"/> is negative.</exception>
+    public static ResiliencePipelineBuilder<TResult> AddBulkhead<TResult>(
+        this ResiliencePipelineBuilder<TResult> builder,
+        int maxConcurrency,
+        int maxQueue = 0)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        return builder.AddRateLimiter(new RateLimiterStrategyOptions
+        {
+            LimiterType = RateLimiterType.Concurrency,
+            PermitLimit = maxConcurrency,
+            QueueLimit = maxQueue
+        });
+    }
+
+    /// <summary>
+    /// Appends a <see cref="RateLimiterType.Concurrency"/> limiter to a typed pipeline.
+    /// </summary>
+    /// <typeparam name="TResult">Return type produced by operations in the typed pipeline.</typeparam>
+    /// <param name="builder">Target typed pipeline builder.</param>
+    /// <param name="maxConcurrency">Positive permit count (<see cref="RateLimiterStrategyOptions.PermitLimit"/>).</param>
+    /// <param name="maxQueue">Maximum waiting callers (<see cref="RateLimiterStrategyOptions.QueueLimit"/>); 0 rejects excess load immediately.</param>
+    /// <returns>The same <paramref name="builder"/> instance for fluent chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="builder"/> is <see langword="null"/>.</exception>
+    /// <exception cref="Exceptions.ResilienceConfigurationException"><paramref name="maxConcurrency"/> is less than or equal to zero, or <paramref name="maxQueue"/> is negative.</exception>
+    public static ResiliencePipelineBuilder<TResult> AddConcurrencyLimiter<TResult>(
+        this ResiliencePipelineBuilder<TResult> builder,
+        int maxConcurrency,
+        int maxQueue = 0)
+    {
+        return builder.AddBulkhead(maxConcurrency, maxQueue);
     }
 }

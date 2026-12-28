@@ -37,7 +37,7 @@ public sealed class PollyResiliencePipelineTests
     }
 
     [Fact]
-    public void Constructor_SetsNameCorrectly()
+    public void Constructor_WithValidName_SetsNameCorrectly()
     {
         var pollyPipeline = new global::Polly.ResiliencePipelineBuilder().Build();
         var pipeline = new PollyResiliencePipeline("pipeline-123", pollyPipeline);
@@ -222,7 +222,7 @@ public sealed class PollyResiliencePipelineTests
             opt.FailureRatio = 0.5;
             opt.MinimumThroughput = 2;
             opt.SamplingDuration = TimeSpan.FromSeconds(10);
-            opt.BreakDuration = TimeSpan.FromMilliseconds(500);
+            opt.BreakDuration = TimeSpan.FromSeconds(5);
             opt.ShouldHandleException = ex => ex is InvalidOperationException;
         });
 
@@ -260,7 +260,7 @@ public sealed class PollyResiliencePipelineTests
     }
 
     [Fact]
-    public async Task IsolatedCircuitBreaker_ThrowsCircuitBrokenExceptionWithNullRetryAfter()
+    public async Task IsolatedCircuitBreaker_WhenIsolated_ThrowsCircuitBrokenExceptionWithNullRetryAfter()
     {
         // Arrange
         var pollyBuilder = new global::Polly.ResiliencePipelineBuilder();
@@ -316,7 +316,7 @@ public sealed class PollyResiliencePipelineTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_PropagatesContextPropertiesAndCancellationToken()
+    public async Task ExecuteAsync_WithContext_PropagatesPropertiesAndCancellationToken()
     {
         // Arrange
         var builder = new EcoBuilder("propagate-policy");
@@ -455,7 +455,7 @@ public sealed class PollyResiliencePipelineTests
     }
 
     [Fact]
-    public void PollyExceptionTranslator_TranslatesVariousExceptionsCorrectly()
+    public void PollyExceptionTranslator_WithPollyExceptions_TranslatesToEcosystemExceptions()
     {
         var timeoutEx = new global::Polly.Timeout.TimeoutRejectedException("timeout", TimeSpan.FromSeconds(5));
         var translatedTimeout = PollyExceptionTranslator.Translate(timeoutEx, null);
@@ -473,24 +473,22 @@ public sealed class PollyResiliencePipelineTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_Generic_PropagatesPropertiesAndAttemptNumber_Bidirectionally()
+    public async Task ExecuteAsync_Generic_PropagatesPropertiesAndMaintainsImmutableAttemptNumber()
     {
         var pollyPipeline = new global::Polly.ResiliencePipelineBuilder().Build();
         var pipeline = new PollyResiliencePipeline("test-pipeline", pollyPipeline);
 
-        var context = ResilienceContext.Create("test-pipeline")
+        var context = ResilienceContext.Create("test-pipeline", 4)
             .SetProperty("input_prop", "initial_val");
-        context.AttemptNumber = 4;
 
         int observedInitialAttempt = 0;
         ResilienceContext? observedContext = null;
-        var result = await pipeline.ExecuteAsync(async ctx =>
+        var result = await pipeline.ExecuteAsync(async (ResilienceContext ctx) =>
         {
             await Task.Yield();
             observedInitialAttempt = ctx.AttemptNumber;
             observedContext = ctx;
             ctx.SetProperty("output_prop", "computed_val");
-            ctx.AttemptNumber = 5;
             return 42;
         }, context);
 
@@ -500,28 +498,26 @@ public sealed class PollyResiliencePipelineTests
         observedContext!.Properties["input_prop"].Should().Be("initial_val");
 
         context.Properties["output_prop"].Should().Be("computed_val");
-        context.AttemptNumber.Should().Be(5);
+        context.AttemptNumber.Should().Be(4);
     }
 
     [Fact]
-    public async Task ExecuteAsync_NonGeneric_PropagatesPropertiesAndAttemptNumber_Bidirectionally()
+    public async Task ExecuteAsync_NonGeneric_PropagatesPropertiesAndMaintainsImmutableAttemptNumber()
     {
         var pollyPipeline = new global::Polly.ResiliencePipelineBuilder().Build();
         var pipeline = new PollyResiliencePipeline("test-pipeline", pollyPipeline);
 
-        var context = ResilienceContext.Create("test-pipeline")
+        var context = ResilienceContext.Create("test-pipeline", 7)
             .SetProperty("input_prop", "initial_val");
-        context.AttemptNumber = 7;
 
         int observedInitialAttempt = 0;
         ResilienceContext? observedContext = null;
-        await pipeline.ExecuteAsync(async ctx =>
+        await pipeline.ExecuteAsync(async (ResilienceContext ctx) =>
         {
             await Task.Yield();
             observedInitialAttempt = ctx.AttemptNumber;
             observedContext = ctx;
             ctx.SetProperty("output_prop", "computed_val");
-            ctx.AttemptNumber = 8;
         }, context);
 
         observedContext.Should().NotBeNull();
@@ -529,16 +525,15 @@ public sealed class PollyResiliencePipelineTests
         observedContext!.Properties["input_prop"].Should().Be("initial_val");
 
         context.Properties["output_prop"].Should().Be("computed_val");
-        context.AttemptNumber.Should().Be(8);
+        context.AttemptNumber.Should().Be(7);
     }
 
     [Fact]
     public async Task ExecuteAsync_WhenPollyStrategyReplacesEcosystemContext_UsesReplacedEcosystemContext()
     {
         var key = new ResiliencePropertyKey<ResilienceContext>("EricksonLopez.Resilience.EcosystemContext");
-        var replacedContext = ResilienceContext.Create("replaced-policy")
+        var replacedContext = ResilienceContext.Create("replaced-policy", 99)
             .SetProperty("replaced_key", "replaced_val");
-        replacedContext.AttemptNumber = 99;
 
         var pollyBuilder = new global::Polly.ResiliencePipelineBuilder();
         pollyBuilder.AddStrategy(_ => new CustomTestStrategy(pCtx =>
@@ -547,11 +542,10 @@ public sealed class PollyResiliencePipelineTests
         }), new TestStrategyOptions());
         var pipeline = new PollyResiliencePipeline("replaced-test", pollyBuilder.Build());
 
-        var originalContext = ResilienceContext.Create("orig-policy");
-        originalContext.AttemptNumber = 1;
+        var originalContext = ResilienceContext.Create("orig-policy", 1);
 
         ResilienceContext? observed = null;
-        await pipeline.ExecuteAsync(async ctx =>
+        await pipeline.ExecuteAsync(async (ResilienceContext ctx) =>
         {
             await Task.Yield();
             observed = ctx;
@@ -568,9 +562,8 @@ public sealed class PollyResiliencePipelineTests
     public async Task ExecuteAsync_Generic_WhenPollyStrategyReplacesEcosystemContext_UsesReplacedEcosystemContext()
     {
         var key = new ResiliencePropertyKey<ResilienceContext>("EricksonLopez.Resilience.EcosystemContext");
-        var replacedContext = ResilienceContext.Create("replaced-policy-gen")
+        var replacedContext = ResilienceContext.Create("replaced-policy-gen", 77)
             .SetProperty("replaced_key_gen", "replaced_val_gen");
-        replacedContext.AttemptNumber = 77;
 
         var pollyBuilder = new global::Polly.ResiliencePipelineBuilder();
         pollyBuilder.AddStrategy(_ => new CustomTestStrategy(pCtx =>
@@ -579,8 +572,7 @@ public sealed class PollyResiliencePipelineTests
         }), new TestStrategyOptions());
         var pipeline = new PollyResiliencePipeline("replaced-test-gen", pollyBuilder.Build());
 
-        var originalContext = ResilienceContext.Create("orig-policy-gen");
-        originalContext.AttemptNumber = 1;
+        var originalContext = ResilienceContext.Create("orig-policy-gen", 1);
 
         ResilienceContext? observedGen = null;
         var res = await pipeline.ExecuteAsync(async ctx =>

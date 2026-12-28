@@ -16,7 +16,7 @@ public sealed class RetryAttemptContext
     /// <param name="delay">The computed delay before the next retry attempt.</param>
     /// <param name="exception">The exception that triggered the retry, if any.</param>
     /// <param name="result">The outcome result object that triggered the retry, if any.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="resilienceContext"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="resilienceContext"/> is <see langword="null"/>.</exception>
     public RetryAttemptContext(
         ResilienceContext resilienceContext,
         int attemptNumber,

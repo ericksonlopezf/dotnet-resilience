@@ -14,15 +14,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides error handling demonstrations illustrating deterministic error classification and the typed exception hierarchy.
-/// </summary>
-public static class Level6ErrorHandling
+public sealed class Level6ErrorHandling : ILevel
 {
-    /// <summary>
-    /// Executes the error handling resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 6;
+
+    public string Title => "Error Handling: Classifiers & Exception Hierarchy";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
     public static async ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");
@@ -138,6 +136,20 @@ public static class Level6ErrorHandling
             // Polly surfaces the timeout as OperationCanceledException when CancellationToken is cancelled
             Console.WriteLine("    [✓] Timeout-induced OperationCanceledException caught (policy 'l6-timeout-demo', timeout=50ms).");
         }
+
+        // 6. All Exception Constructors & Diagnostics Coverage
+        Console.WriteLine("\n --- 6. Exception Constructor Overloads & Metadata ---");
+        var rootEx = new InvalidOperationException("Underlying socket failure");
+        var baseDefault = new ResilienceException();
+        var baseMsg = new ResilienceException("Explicit resilience error");
+        var baseInner = new ResilienceException("Wrapped resilience error", rootEx);
+        var cbWithInner = new CircuitBrokenException("cb-policy", TimeSpan.FromSeconds(5), rootEx);
+        var rlWithInner = new RateLimitRejectedException("rl-policy", TimeSpan.FromSeconds(2), rootEx);
+        var cfgWithInner = new ResilienceConfigurationException("Invalid threshold", rootEx);
+        var toWithInner = new ResilienceTimeoutException(TimeSpan.FromSeconds(3), "to-policy", rootEx);
+        Console.WriteLine($"    [✓] Verified constructors: Base='{baseDefault.GetType().Name}'/'{baseMsg.Message}'/'{baseInner.InnerException?.GetType().Name}', " +
+                          $"CB(RetryAfter={cbWithInner.RetryAfter?.TotalSeconds}s), RL(RetryAfter={rlWithInner.RetryAfter?.TotalSeconds}s), " +
+                          $"Cfg(Inner={cfgWithInner.InnerException != null}), TO(Timeout={toWithInner.Timeout.TotalSeconds}s).");
 
         Console.WriteLine("\n [✓] Level 6 Completed successfully.");
         Console.WriteLine("--------------------------------------------------------------------------------\n");

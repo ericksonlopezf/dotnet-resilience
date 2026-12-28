@@ -59,7 +59,7 @@ public sealed class HttpClientResilienceExtensionsTests
     }
 
     [Fact]
-    public void AddResiliencePolicy_RegistersDelegatingHandlerInHttpClient()
+    public void AddResiliencePolicy_WhenCalled_RegistersDelegatingHandlerInHttpClient()
     {
         // Arrange
         var services = new ServiceCollection();

@@ -159,7 +159,7 @@ public sealed class ResilienceExceptionsTests
     }
 
     [Fact]
-    public void ResiliencePolicyNotFoundException_StoresPolicyName()
+    public void ResiliencePolicyNotFoundException_WhenConstructed_StoresPolicyName()
     {
         // Act
         var ex = new ResiliencePolicyNotFoundException("unknown-policy");
@@ -181,7 +181,7 @@ public sealed class ResilienceExceptionsTests
     }
 
     [Fact]
-    public void ResilienceConfigurationException_StoresMessageAndInnerException()
+    public void ResilienceConfigurationException_WhenConstructed_StoresMessageAndInnerException()
     {
         // Arrange
         var inner = new InvalidOperationException("Invalid state");

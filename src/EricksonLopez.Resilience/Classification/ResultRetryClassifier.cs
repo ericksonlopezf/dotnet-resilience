@@ -1,9 +1,9 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
-using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Threading;
 using EricksonLopez.Result;
 
 namespace EricksonLopez.Resilience.Classification;
@@ -14,6 +14,9 @@ namespace EricksonLopez.Resilience.Classification;
 /// </summary>
 public sealed class ResultRetryClassifier : IResultRetryClassifier, IErrorClassifier
 {
+    private static volatile IDatabaseTransientClassifier[] _databaseClassifiers = [DbExceptionTransientClassifier.Instance];
+    private static readonly Lock _syncLock = new();
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ResultRetryClassifier"/> class.
     /// </summary>
@@ -25,6 +28,50 @@ public sealed class ResultRetryClassifier : IResultRetryClassifier, IErrorClassi
     /// Gets the shared singleton instance of the default <see cref="ResultRetryClassifier"/>.
     /// </summary>
     public static ResultRetryClassifier Instance { get; } = new();
+
+    /// <summary>
+    /// Registers a strongly-typed, AOT-safe database transient classifier.
+    /// </summary>
+    /// <param name="classifier">The database transient classifier to register.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="classifier"/> is <see langword="null"/>.</exception>
+    public static void RegisterDatabaseClassifier(IDatabaseTransientClassifier classifier)
+    {
+        ArgumentNullException.ThrowIfNull(classifier);
+        lock (_syncLock)
+        {
+            if (Array.IndexOf(_databaseClassifiers, classifier) >= 0)
+            {
+                return;
+            }
+
+            var updated = new IDatabaseTransientClassifier[_databaseClassifiers.Length + 1];
+            Array.Copy(_databaseClassifiers, updated, _databaseClassifiers.Length);
+            updated[^1] = classifier;
+            _databaseClassifiers = updated;
+        }
+    }
+
+    /// <summary>
+    /// Registers a strongly-typed, AOT-safe database transient classifier delegate.
+    /// </summary>
+    /// <param name="predicate">The transient evaluation predicate.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="predicate"/> is <see langword="null"/>.</exception>
+    public static void RegisterDatabaseClassifier(Func<Exception, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(predicate);
+        RegisterDatabaseClassifier(new DelegateDatabaseTransientClassifier(predicate));
+    }
+
+    /// <summary>
+    /// Clears custom registered database classifiers, resetting to the default classifier.
+    /// </summary>
+    public static void ClearDatabaseClassifiers()
+    {
+        lock (_syncLock)
+        {
+            _databaseClassifiers = [DbExceptionTransientClassifier.Instance];
+        }
+    }
 
     /// <inheritdoc/>
     public RetryabilityDecision ClassifyResult<T>(T result)
@@ -80,11 +127,38 @@ public sealed class ResultRetryClassifier : IResultRetryClassifier, IErrorClassi
     }
 
     /// <inheritdoc/>
-    public RetryabilityDecision ClassifyException(Exception exception)
+    public RetryabilityDecision ClassifyException(Exception exception) => ClassifyExceptionCore(exception, depth: 0);
+
+    private static RetryabilityDecision ClassifyExceptionCore(Exception exception, int depth)
     {
         if (exception is null)
         {
             return RetryabilityDecision.DoNotRetry;
+        }
+
+        if (depth > 16)
+        {
+            return RetryabilityDecision.Undetermined;
+        }
+
+        if (exception is AggregateException aggEx && aggEx.InnerExceptions.Count > 0)
+        {
+            var anyTransient = false;
+            foreach (var inner in aggEx.InnerExceptions)
+            {
+                var decision = ClassifyExceptionCore(inner, depth + 1);
+                if (decision == RetryabilityDecision.DoNotRetry)
+                {
+                    return RetryabilityDecision.DoNotRetry;
+                }
+
+                if (decision == RetryabilityDecision.Retry)
+                {
+                    anyTransient = true;
+                }
+            }
+
+            return anyTransient ? RetryabilityDecision.Retry : RetryabilityDecision.Undetermined;
         }
 
         // Framework timeout or Polly TimeoutRejectedException is transient and retryable if configured
@@ -94,8 +168,22 @@ public sealed class ResultRetryClassifier : IResultRetryClassifier, IErrorClassi
             return RetryabilityDecision.Retry;
         }
 
-        // Caller cancellation must never be retried
-        if (exception is OperationCanceledException)
+        // Caller cancellation must never be retried, UNLESS it masks an underlying timeout
+        // (as thrown by HttpClient and SocketsHttpHandler when HttpClient.Timeout elapses)
+        if (exception is OperationCanceledException opEx)
+        {
+            if (opEx.InnerException is TimeoutException or Exceptions.ResilienceTimeoutException
+                || opEx.InnerException?.GetType().Name == "TimeoutRejectedException")
+            {
+                return RetryabilityDecision.Retry;
+            }
+
+            return RetryabilityDecision.DoNotRetry;
+        }
+
+        // Preserve poison-pill DoNotRetry lattice if an inner AggregateException contains mixed permanent errors
+        if (exception.InnerException is AggregateException innerAggEx
+            && ClassifyExceptionCore(innerAggEx, depth + 1) == RetryabilityDecision.DoNotRetry)
         {
             return RetryabilityDecision.DoNotRetry;
         }
@@ -104,6 +192,12 @@ public sealed class ResultRetryClassifier : IResultRetryClassifier, IErrorClassi
         if (IsDatabaseDeadlockOrTransient(exception))
         {
             return RetryabilityDecision.Retry;
+        }
+
+        // Deterministic local file-system I/O errors inherit from IOException but must never be retried
+        if (exception is FileNotFoundException or DirectoryNotFoundException or PathTooLongException or DriveNotFoundException or FileLoadException)
+        {
+            return RetryabilityDecision.DoNotRetry;
         }
 
         // Socket and network I/O failures are transient
@@ -126,6 +220,11 @@ public sealed class ResultRetryClassifier : IResultRetryClassifier, IErrorClassi
                 return RetryabilityDecision.DoNotRetry;
             }
 
+            if (httpEx.InnerException != null && ClassifyExceptionCore(httpEx.InnerException, depth + 1) == RetryabilityDecision.DoNotRetry)
+            {
+                return RetryabilityDecision.DoNotRetry;
+            }
+
             return RetryabilityDecision.Retry;
         }
 
@@ -138,44 +237,14 @@ public sealed class ResultRetryClassifier : IResultRetryClassifier, IErrorClassi
         return RetryabilityDecision.Undetermined;
     }
 
-    [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Reflection on optional database exception properties Number and SqlState is best-effort and safe.")]
     private static bool IsDatabaseDeadlockOrTransient(Exception exception)
     {
-        for (var current = exception; current != null; current = current.InnerException)
+        var classifiers = _databaseClassifiers;
+        for (int i = 0; i < classifiers.Length; i++)
         {
-            var typeName = current.GetType().Name;
-            if (typeName == "SqlException")
+            if (classifiers[i].IsTransient(exception))
             {
-                var numberProp = current.GetType().GetProperty("Number");
-                if (numberProp != null && numberProp.GetValue(current) is int number)
-                {
-                    if (number is 1205 or 3960 or 10053 or 10054 or 10060 or 40613 or 40197 or 40501)
-                    {
-                        return true;
-                    }
-                }
-            }
-            else if (typeName is "NpgsqlException" or "PostgresException")
-            {
-                var sqlStateProp = current.GetType().GetProperty("SqlState");
-                if (sqlStateProp != null && sqlStateProp.GetValue(current) is string sqlState)
-                {
-                    if (sqlState is "40P01" or "40001" or "08000" or "08003" or "08006" or "57P01")
-                    {
-                        return true;
-                    }
-                }
-            }
-            else if (typeName == "MySqlException")
-            {
-                var numberProp = current.GetType().GetProperty("Number");
-                if (numberProp != null && numberProp.GetValue(current) is int number)
-                {
-                    if (number is 1213 or 1205)
-                    {
-                        return true;
-                    }
-                }
+                return true;
             }
         }
 

@@ -25,6 +25,9 @@ public class ResilienceExecutionBenchmarks
     private PollyResilienceExecutor _executor = null!;
     private ResilienceContext _context = null!;
 
+    /// <summary>
+    /// Initializes Polly pipelines, ecosystem pipeline translators, and registry executors.
+    /// </summary>
     [GlobalSetup]
     public void Setup()
     {
@@ -77,6 +80,10 @@ public class ResilienceExecutionBenchmarks
             CancellationToken.None);
     }
 
+    /// <summary>
+    /// Executes functional Result delegate through resilience pipeline.
+    /// </summary>
+    /// <returns>A value task containing the functional result.</returns>
     [Benchmark]
     public async ValueTask<Result<int>> ResultResilientExecution()
     {

@@ -2,7 +2,7 @@
 
 ## Overview
 
-`EricksonLopez.Resilience` provides an enterprise-grade architectural resilience framework for modern .NET systems (.NET 8, .NET 9, .NET 10), engineered strictly following Clean Architecture and Domain-Driven Design (DDD) principles.
+`EricksonLopez.Resilience` provides a Clean Architecture resilience library for .NET 10 LTS (`net10.0`) systems.
 
 The foundational design invariant is:
 > **Polly is an internal infrastructure execution engine; the EricksonLopez application and domain layers depend exclusively on first-party abstractions.**
@@ -84,7 +84,9 @@ services.AddResiliencePolicy("inventory-service", policyBuilder =>
 
 ```csharp
 using System;
+using EricksonLopez.Resilience;
 using EricksonLopez.Resilience.Builder;
+using EricksonLopez.Resilience.Extensions;
 using EricksonLopez.Resilience.Options;
 using EricksonLopez.Resilience.Policies;
 

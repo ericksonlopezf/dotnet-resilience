@@ -1,7 +1,7 @@
 # Level 05: Processing — Concurrency, Background Workers & Multi-Tenancy
 
 ## 1. Multi-Tenant Execution Context
-`ResilienceContext` provides zero-allocation context propagation carrying tenant identity, correlation identifiers, and custom properties across execution attempts:
+`ResilienceContext` provides low-allocation, immutable-style context propagation carrying tenant identity, correlation identifiers, and lazily allocated custom properties across execution attempts:
 
 ```csharp
 using System;
@@ -22,13 +22,20 @@ if (context.TryGetProperty<int>("BatchSize", out var size))
     Console.WriteLine($"Processing batch size {size} for Tenant '{context.TenantId}'");
 }
 
+// Copy-on-write immutable builder chain
+var enrichedCtx = ResilienceContext.Create("background-worker-policy")
+    .WithOperationName("ProcessInvoiceJob")
+    .WithCorrelationId("CORR-CHAIN-4400")
+    .WithTenantId("TENANT-CHAINTEST")
+    .WithAttemptNumber(2);
+
 await executor.ExecuteAsync(
     "background-worker-policy",
     async (ResilienceContext ctx) =>
     {
         await invoiceProcessor.ProcessAsync(ctx.TenantId, ctx.CancellationToken);
     },
-    context);
+    enrichedCtx);
 ```
 
 ---

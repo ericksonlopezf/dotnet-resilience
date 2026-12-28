@@ -77,20 +77,17 @@ public sealed class ResilienceContextTests
     }
 
     [Fact]
-    public void AttemptNumber_CanBeMutatedAndRetrieved()
+    public void AttemptNumber_WhenConstructed_CanBeInitializedAndRetrieved()
     {
-        // Arrange
-        var context = ResilienceContext.Create("policy1");
-
-        // Act
-        context.AttemptNumber = 42;
+        // Arrange & Act
+        var context = new ResilienceContext("policy1") { AttemptNumber = 42 };
 
         // Assert
         context.AttemptNumber.Should().Be(42);
     }
 
     [Fact]
-    public void SetAndGetProperty_StoresAndRetrievesValueCorrectly()
+    public void SetAndGetProperty_WhenCalled_StoresAndRetrievesValueCorrectly()
     {
         // Arrange
         var context = ResilienceContext.Create("test-policy");
@@ -198,12 +195,11 @@ public sealed class ResilienceContextTests
     }
 
     [Fact]
-    public void FluentWithMethods_CreatesNewInstancesWithModifiedProperties()
+    public void FluentWithMethods_WhenCalled_CreatesNewInstancesWithModifiedProperties()
     {
         // Arrange
-        var original = ResilienceContext.Create("policy1")
+        var original = new ResilienceContext("policy1") { AttemptNumber = 2 }
             .SetProperty("meta", "data");
-        original.AttemptNumber = 2;
 
         // Act
         var modified = original
@@ -224,7 +220,7 @@ public sealed class ResilienceContextTests
     }
 
     [Fact]
-    public void WithOperationName_PreservesAllExistingStateAndProperties()
+    public void WithOperationName_WhenUpdated_PreservesAllExistingStateAndProperties()
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -250,7 +246,7 @@ public sealed class ResilienceContextTests
     }
 
     [Fact]
-    public void WithCorrelationId_PreservesAllExistingStateAndProperties()
+    public void WithCorrelationId_WhenUpdated_PreservesAllExistingStateAndProperties()
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -276,7 +272,7 @@ public sealed class ResilienceContextTests
     }
 
     [Fact]
-    public void WithTenantId_PreservesAllExistingStateAndProperties()
+    public void WithTenantId_WhenUpdated_PreservesAllExistingStateAndProperties()
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -302,7 +298,7 @@ public sealed class ResilienceContextTests
     }
 
     [Fact]
-    public void WithAttemptNumber_PreservesAllExistingStateAndProperties()
+    public void WithAttemptNumber_WhenUpdatedInContext_PreservesAllExistingStateAndProperties()
     {
         // Arrange
         using var cts = new CancellationTokenSource();
@@ -328,7 +324,7 @@ public sealed class ResilienceContextTests
     }
 
     [Fact]
-    public void WithCancellationToken_PreservesAllExistingStateAndProperties()
+    public void WithCancellationToken_WhenUpdated_PreservesAllExistingStateAndProperties()
     {
         // Arrange
         using var initialCts = new CancellationTokenSource();

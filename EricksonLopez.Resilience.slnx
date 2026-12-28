@@ -20,6 +20,7 @@
     <Project Path="tests/EricksonLopez.Resilience.IntegrationTests/EricksonLopez.Resilience.IntegrationTests.csproj" />
     <Project Path="tests/EricksonLopez.Resilience.ArchitectureTests/EricksonLopez.Resilience.ArchitectureTests.csproj" />
     <Project Path="tests/EricksonLopez.Resilience.AotSmokeTest/EricksonLopez.Resilience.AotSmokeTest.csproj" />
+    <Project Path="tests/EricksonLopez.Resilience.E2ETests/EricksonLopez.Resilience.E2ETests.csproj" />
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/EricksonLopez.Resilience.Benchmarks/EricksonLopez.Resilience.Benchmarks.csproj" />

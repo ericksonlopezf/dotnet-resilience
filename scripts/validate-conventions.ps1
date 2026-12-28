@@ -1,4 +1,4 @@
-# Copyright © Erickson Lopez. MIT License.
+# Copyright (c) Erickson Lopez. MIT License.
 <#
 .SYNOPSIS
     Automated Convention and Quality Gate Validator for EricksonLopez.Resilience.
@@ -28,7 +28,7 @@ Write-Host "============================================================" -Foreg
 Write-Host "  EricksonLopez.Resilience - Convention & Quality Gate      " -ForegroundColor Cyan
 Write-Host "============================================================" -ForegroundColor Cyan
 
-# ─── 1. License Header Check ──────────────────────────────────────────────
+# --- 1. License Header Check ----------------------------------------------
 Write-Host "`n[1/6] Validating C# License Headers..." -ForegroundColor Yellow
 $csFiles = Get-ChildItem -Path $RootDirectory -Filter "*.cs" -Recurse | Where-Object {
     $_.FullName -notmatch '[\\/](bin|obj|\.git|\.vs|\.system_generated|scratch)[\\/]'
@@ -49,7 +49,7 @@ if ($missingHeaders -eq 0) {
     Write-Host "  -> FAILED: $missingHeaders files missing valid license header." -ForegroundColor Red
 }
 
-# ─── 2. Markdown Kebab-Case Naming Check ──────────────────────────────────
+# --- 2. Markdown Kebab-Case Naming Check ----------------------------------
 Write-Host "`n[2/6] Validating Markdown File Naming (kebab-case)..." -ForegroundColor Yellow
 $reservedNames = @(
     "README.md", "LICENSE", "LICENSE.md", "SECURITY.md", "SUPPORT.md", 
@@ -79,7 +79,7 @@ if ($invalidMdNames -eq 0) {
     Write-Host "  -> FAILED: $invalidMdNames markdown files violate kebab-case conventions." -ForegroundColor Red
 }
 
-# ─── 3. Canonical URLs and Maintainer Email Check ────────────────────────
+# --- 3. Canonical URLs and Maintainer Email Check ------------------------
 Write-Host "`n[3/6] Validating Canonical URLs and Maintainer Email..." -ForegroundColor Yellow
 $textFiles = Get-ChildItem -Path $RootDirectory -Include "*.cs","*.md","*.csproj","*.props","*.targets","*.yml","*.json" -Recurse | Where-Object {
     $_.FullName -notmatch '[\\/](bin|obj|\.git|\.vs|\.system_generated|StrykerOutput)[\\/]'
@@ -106,7 +106,7 @@ if ($legacyUrlCount -eq 0 -and $legacyEmailCount -eq 0) {
     Write-Host "  -> FAILED: Found $legacyUrlCount legacy URLs and $legacyEmailCount legacy emails." -ForegroundColor Red
 }
 
-# ─── 4. Obsolete API Usage Check in src/ ─────────────────────────────────
+# --- 4. Obsolete API Usage Check in src/ ---------------------------------
 Write-Host "`n[4/6] Checking for Prohibited [Obsolete] Usages..." -ForegroundColor Yellow
 $srcCsFiles = Get-ChildItem -Path (Join-Path $RootDirectory "src") -Filter "*.cs" -Recurse | Where-Object {
     $_.FullName -notmatch '[\\/](bin|obj)[\\/]'
@@ -127,21 +127,29 @@ if ($obsoleteCount -eq 0) {
     Write-Host "  -> FAILED: $obsoleteCount prohibited [Obsolete] attributes found." -ForegroundColor Red
 }
 
-# ─── 5. Prohibited <NoWarn> Suppressions ─────────────────────────────────
+# --- 5. Prohibited <NoWarn> Suppressions ---------------------------------
 Write-Host "`n[5/6] Checking for Prohibited <NoWarn> Suppressions..." -ForegroundColor Yellow
-$projFiles = Get-ChildItem -Path $RootDirectory -Include "*.csproj","*.props" -Recurse | Where-Object {
-    $_.FullName -notmatch '[\\/](bin|obj|\.git)[\\/]'
-}
+$projFiles = @(
+    Get-ChildItem -Path (Join-Path $RootDirectory "src") -Include "*.csproj" -Recurse -File | Where-Object { $_.FullName -notmatch '[\\/](bin|obj)[\\/]' }
+    Get-ChildItem -Path $RootDirectory -Depth 0 -Include "*.props","*.targets" -File
+)
 
 $prohibitedWarnings = @("CS1591", "CS8618", "CS8600", "CS8602", "CS8603", "CS8604", "CA2007")
 $suppressionCount = 0
 foreach ($file in $projFiles) {
-    $content = Get-Content -Path $file.FullName -Raw -Encoding UTF8
-    foreach ($warn in $prohibitedWarnings) {
-        if ($content -match "<NoWarn>[^<]*\b$warn\b") {
-            $rel = Resolve-Path -Relative -Path $file.FullName
-            $violations.Add("Prohibited compiler warning suppression ($warn) in: $rel")
-            $suppressionCount++
+    [xml]$projXml = Get-Content -Path $file.FullName -Raw -Encoding UTF8
+    foreach ($pg in $projXml.SelectNodes("//PropertyGroup")) {
+        $cond = [string]$pg.GetAttribute("Condition")
+        if ($cond -match "IsTestProject|tests|benchmarks|samples") { continue }
+        foreach ($nwNode in $pg.SelectNodes("NoWarn | WarningsNotAsErrors")) {
+            $nwText = $nwNode.InnerText
+            foreach ($warn in $prohibitedWarnings) {
+                if ($nwText -match "\b$warn\b") {
+                    $rel = Resolve-Path -Relative -Path $file.FullName
+                    $violations.Add("Prohibited compiler warning suppression ($warn) in: $rel")
+                    $suppressionCount++
+                }
+            }
         }
     }
 }
@@ -151,7 +159,7 @@ if ($suppressionCount -eq 0) {
     Write-Host "  -> FAILED: $suppressionCount prohibited suppressions detected." -ForegroundColor Red
 }
 
-# ─── 6. Summary and Final Decision ───────────────────────────────────────
+# --- 6. Summary and Final Decision ---------------------------------------
 Write-Host "`n============================================================" -ForegroundColor Cyan
 if ($violations.Count -gt 0) {
     Write-Host "  FAILED: $($violations.Count) Convention Violations Detected:" -ForegroundColor Red

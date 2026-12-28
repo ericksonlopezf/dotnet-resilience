@@ -48,6 +48,6 @@ public class NewService
     public NewService(IResilienceExecutor executor) => _executor = executor;
 
     public async ValueTask<Result<string>> DoWork(CancellationToken ct) =>
-        await _executor.ExecuteAsync("my-policy", async ctx => await FetchData(ctx.CancellationToken), ct);
+        await _executor.ExecuteAsync("my-policy", async cancellationToken => await FetchData(cancellationToken), ct);
 }
 ```

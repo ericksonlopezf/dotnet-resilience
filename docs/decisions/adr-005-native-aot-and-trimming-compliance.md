@@ -20,7 +20,8 @@ Cloud-native deployments increasingly target Native AOT (Ahead-of-Time compilati
 2. **Reflection Strategy**:
    - Strategy builders, pipeline translators, and context adapters rely exclusively on strongly-typed delegates, generic constraints, and statically-bound factories — no dynamic dispatch.
    - Configuration binding (`ResilienceConfigurationExtensions`) uses reflection-free scalar parsers (`int.TryParse`, `double.TryParse`, `TimeSpan.TryParse`) for numeric and time-span options. Enum-typed options (`BackoffType`, `RateLimiterType`) use `Enum.TryParse<T>` with compile-time-known generic type parameters, which is AOT-compatible via .NET 8+ generic specialization and does not emit IL2026/IL3050 trim warnings.
-   - Database deadlock classification (`ResultRetryClassifier.IsDatabaseDeadlockOrTransient`) uses best-effort property-reflection on `SqlException`, `NpgsqlException`, and `MySqlException` types, explicitly suppressed with `[UnconditionalSuppressMessage("Trimming", "IL2075")]`. This path is AOT-safe and degrades gracefully if third-party ORM types are trimmed — the classifier returns `Undetermined` and lets the strategy apply its default behavior.
+   - **Typed Pipeline Generic Suppression**: `ResiliencePipelineBuilder.CompileTyped<TResult>` uses `[UnconditionalSuppressMessage("Trimming", "IL2091")]` because Polly v8 typed pipeline translation does not reflect over `TResult` members, paired with `ILLink.Descriptors.xml` (`<TrimmerRootDescriptor>`) in `EricksonLopez.Resilience` to preserve essential runtime contracts under aggressive trimming.
+   - **Database Deadlock Classification (v3.0.0 Zero-Reflection)**: `DbExceptionTransientClassifier` and `ResultRetryClassifier` inspect standard BCL `System.Data.Common.DbException` properties (`IsTransient`, `SqlState`, `ErrorCode`) alongside pluggable `IDatabaseTransientClassifier` registrations (`DelegateDatabaseTransientClassifier`) with zero reflection and zero `IL2075` trim suppressions (`BC-017`).
 3. **Automated AOT Verification**:
    - Dedicated smoke test project `EricksonLopez.Resilience.AotSmokeTest` verifies trim compatibility and Native AOT runtime correctness on every build.
 
@@ -32,4 +33,4 @@ Cloud-native deployments increasingly target Native AOT (Ahead-of-Time compilati
 
 ### Negative / Tradeoffs
 - Prohibits the use of arbitrary reflection-based dynamic policy discovery.
-- Database deadlock classification for third-party ORM exceptions (`SqlException`, `NpgsqlException`, `MySqlException`) uses suppressed reflection and may not detect all transient codes if ORM types are trimmed; consumers should supplement with explicit `ShouldHandleException` predicates.
+- Zero runtime reflection on `DbException` properties (`DbExceptionTransientClassifier`); custom provider exceptions not inheriting `DbException` can be handled deterministically via `ResultRetryClassifier.RegisterDatabaseClassifier(...)`.

@@ -23,14 +23,18 @@ public sealed class HedgingStrategyOptions<TResult> : ResilienceStrategyOptions
 
     /// <summary>
     /// Gets or sets the maximum number of additional concurrent hedged attempts allowed.
-    /// Default is 2 attempts.
     /// </summary>
+    /// <value>
+    /// A positive integer specifying the maximum number of additional hedged attempts. The default value is <c>2</c>.
+    /// </value>
     public int MaxHedgedAttempts { get; set; } = 2;
 
     /// <summary>
     /// Gets or sets the delay duration before spawning the next hedged execution attempt.
-    /// Default is 500 milliseconds.
     /// </summary>
+    /// <value>
+    /// A non-negative <see cref="TimeSpan"/> specifying the delay interval. The default value is <c>500</c> milliseconds.
+    /// </value>
     public TimeSpan Delay { get; set; } = TimeSpan.FromMilliseconds(500);
 
     /// <summary>

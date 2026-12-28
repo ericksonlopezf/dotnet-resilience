@@ -41,7 +41,7 @@ When the rate limit or queue capacity is exhausted, the execution throws `Ericks
 ```csharp
 try
 {
-    await executor.ExecuteAsync("billing-api-policy", async ctx => await ProcessAsync(ctx.CancellationToken));
+    await executor.ExecuteAsync("billing-api-policy", async ct => await ProcessAsync(ct));
 }
 catch (RateLimitRejectedException ex)
 {

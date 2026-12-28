@@ -7,10 +7,10 @@ The circuit breaker strategy prevents an application from repeatedly attempting 
 ```mermaid
 stateDiagram-v2
     [*] --> Closed
-    Closed --> Open: Failure Ratio > Threshold (e.g. 50%)
-    Open --> HalfOpen: Break Duration Expires (e.g. 15s)
-    HalfOpen --> Closed: Trial Request Succeeds
-    HalfOpen --> Open: Trial Request Fails
+    Closed --> Open : "Failure Ratio > Threshold (e.g. 50%)"
+    Open --> HalfOpen : "Break Duration Expires (e.g. 15s)"
+    HalfOpen --> Closed : "Trial Request Succeeds"
+    HalfOpen --> Open : "Trial Request Fails"
 ```
 
 ---

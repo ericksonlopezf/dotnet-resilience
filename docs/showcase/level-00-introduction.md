@@ -1,37 +1,37 @@
-# Level 00: Architectural Introduction & Mental Model
+# Level 00: Conceptual Foundations & Ecosystem Invariants
 
 ## 1. Overview & Problem Statement
-In cloud microservices and distributed event architectures, transient network failures, service degradation, and latency spikes require robust fault-tolerance strategies:
-- **Cascading Failures**: Unhandled downstream timeouts overwhelming client threads and crashing upstream services.
-- **Polly v7/v8 Legacy Overhead**: Heavy closure allocations and reflection-based policy registries causing Gen 0 GC pauses.
-- **Observability Deficits**: Lack of standardized OpenTelemetry metrics for retry counts, circuit breaker state transitions, and rate limiting rejections.
+In distributed `.NET 10` systems, network glitches, transient outages, load spikes, and tail-latency spikes are inevitable. Coupling business logic directly to third-party resilience libraries (such as raw Polly v8) pollutes the domain and impedes testing and architectural evolution.
 
-`EricksonLopez.Resilience` provides an **Ultra-Fast, Zero-Allocation Fault Tolerance & Resilience Engine**:
-- **Polly v8 Modern Core**: Direct integration with high-performance `ResiliencePipeline` and zero-allocation strategies.
-- **Multi-Strategy Compositions**: Seamlessly combine Retry, Circuit Breaker, Timeout, Rate Limiting, and Hedging.
-- **100% Native AOT & Trimming Compliant**: Zero reflection, pure struct-based context propagation, and compile-time verification.
+`EricksonLopez.Resilience` enforces a strict Clean Architecture invariant:
+- **L4 Infrastructure Isolation**: Polly v8 is strictly an internal infrastructure detail inside `EricksonLopez.Resilience.Polly`.
+- **L0 First-Party Abstractions**: Domain and Application layers depend exclusively on `IResilienceExecutor`, `IResiliencePipeline`, `IResiliencePipeline<TResult>`, and `ResilienceContext`.
+- **Native Result<T> Integration**: Deterministic classification of `Result<T>` / `Error` outcomes via `ResultRetryClassifier`.
+- **100% Native AOT & Trimming**: Zero runtime reflection across context pooling, configuration binders, and Mediator struct continuations.
 
 ---
 
 ## 2. Resilience Execution Pipeline Flow
 
 ```mermaid
-graph LR
-    Request[Incoming Request / Operation] --> Timeout[Timeout Strategy]
-    Timeout --> RateLimit[Rate Limiter Strategy]
-    RateLimit --> CircuitBreaker{Circuit Breaker State}
-    CircuitBreaker -->|Closed| Retry[Retry Strategy with Jitter]
-    CircuitBreaker -->|Open| FailFast[Fail-Fast Rejection / Fallback]
-    Retry --> TargetService[Target Outbound Service / Database]
+flowchart LR
+    Request["Incoming Request / Operation"] --> RateLimit["Rate Limiter Strategy"]
+    RateLimit --> Timeout["Timeout Strategy"]
+    Timeout --> Retry["Retry Strategy with Jitter"]
+    Retry --> CircuitBreaker{"Circuit Breaker State"}
+    CircuitBreaker -- "Closed" --> TargetService["Target Outbound Service / Database"]
+    CircuitBreaker -- "Open" --> FailFast["Fail-Fast CircuitBrokenException / Fallback"]
 ```
 
 ---
 
-## 3. High-Level Comparison
+## 3. Architectural Comparison (`Level0Conceptual.cs`)
 
-| Capability | Legacy Polly v7 | Microsoft.Extensions.Resilience | EricksonLopez.Resilience |
-|---|---|---|---|
-| **Pipeline Performance** | Heap-allocating delegates | Generic builder | **Zero-Allocation Struct Pipelines** |
-| **Native AOT Compatible** | ❌ Trimming warnings | ⚠️ Partial | ✅ **100% Guaranteed Native AOT** |
-| **OpenTelemetry Native** | ❌ Custom events | ⚠️ Basic metrics | ✅ **Full W3C Semantic Metrics & Tracing** |
-| **Mediator & ASP.NET Core** | ❌ Manual integration | ⚠️ Basic HTTP | ✅ **First-Class Pipeline Behaviors & Filters** |
+| Dimension | Raw Polly Direct | `EricksonLopez.Resilience` |
+|---|---|---|
+| **Domain Coupling** | High (third-party package leakage) | Zero (L0 pure abstractions) |
+| **Result<T> Evaluation** | Manual / imperative predicates | Native / deterministic (`ResultRetryClassifier`) |
+| **Transactions and UoW** | Dirty state risk if scoped outside | Per-attempt transactions |
+| **Idempotency** | No unified context | Correlation / tenant keys preserved across retries |
+| **Native AOT / Trimming** | Requires careful manual wiring | 100% Trim-Safe & AOT verified |
+| **OpenTelemetry** | Scattered configuration | Standard metrics (`ResilienceMeter`) and spans (`ResilienceActivitySource`) |

@@ -16,6 +16,7 @@ The timeout strategy guarantees that callers never hang indefinitely waiting for
 ```csharp
 using System;
 using System.Threading.Tasks;
+using EricksonLopez.Resilience.Extensions;
 using EricksonLopez.Resilience.Options;
 
 // Simple timeout helper
@@ -44,7 +45,7 @@ When a timeout fires, Polly's internal `TimeoutRejectedException` is caught and 
 ```csharp
 try
 {
-    await executor.ExecuteAsync("payment-policy", async ctx => await httpClient.GetAsync(url, ctx.CancellationToken));
+    await executor.ExecuteAsync("payment-policy", async ct => await httpClient.GetAsync(url, ct));
 }
 catch (ResilienceTimeoutException ex)
 {

@@ -20,7 +20,7 @@ public sealed class MediatorResilienceExtensionsTests
     }
 
     [Fact]
-    public void AddResiliencePipelineBehavior_RegistersPipelineBehaviorInDI()
+    public void AddResiliencePipelineBehavior_WhenCalled_RegistersPipelineBehaviorInDI()
     {
         // Arrange
         var services = new ServiceCollection();

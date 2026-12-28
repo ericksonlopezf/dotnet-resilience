@@ -4,15 +4,13 @@ using System.Threading.Tasks;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides conceptual demonstrations illustrating resilience fundamentals, ecosystem invariants, and architectural philosophy.
-/// </summary>
-public static class Level0Conceptual
+public sealed class Level0Conceptual : ILevel
 {
-    /// <summary>
-    /// Executes the conceptual resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 0;
+
+    public string Title => "Conceptual Foundations & Ecosystem Invariants";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
     public static ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");

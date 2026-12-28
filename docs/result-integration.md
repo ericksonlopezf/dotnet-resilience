@@ -28,6 +28,7 @@ In the EricksonLopez ecosystem, exceptions are strictly prohibited for domain an
 ## Code Example
 
 ```csharp
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using EricksonLopez.Resilience;
@@ -44,17 +45,17 @@ public sealed class CustomerService
         _apiClient = apiClient;
     }
 
-    public async ValueTask<Result<CustomerDto>> GetCustomerAsync(Guid customerId, CancellationToken ct)
+    public async ValueTask<Result<CustomerDto>> GetCustomerAsync(Guid customerId, CancellationToken cancellationToken)
     {
         return await _executor.ExecuteAsync(
             "customer-api",
-            async ctx =>
+            async ct =>
             {
                 // If this returns Result.Failure(Error.Unavailable(...)), the executor retries automatically.
                 // If it returns Result.Failure(Error.NotFound(...)), the executor returns failure immediately.
-                return await _apiClient.FetchCustomerAsync(customerId, ctx.CancellationToken);
+                return await _apiClient.FetchCustomerAsync(customerId, ct);
             },
-            ct);
+            cancellationToken);
     }
 }
 ```

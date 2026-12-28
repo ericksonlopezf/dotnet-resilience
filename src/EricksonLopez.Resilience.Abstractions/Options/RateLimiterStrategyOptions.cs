@@ -17,27 +17,35 @@ public sealed class RateLimiterStrategyOptions : ResilienceStrategyOptions
     }
 
     /// <summary>
-    /// Gets or sets the maximum number of permits allowed within the given window.
-    /// Default is 100 permits.
+    /// Gets or sets the maximum number of permits allowed within the configured window or concurrency limit.
     /// </summary>
+    /// <value>
+    /// A positive integer specifying the permit count (validated when <see cref="CustomRateLimiter"/> is <see langword="null"/>). The default value is <c>100</c>.
+    /// </value>
     public int PermitLimit { get; set; } = 100;
 
     /// <summary>
     /// Gets or sets the maximum number of requests that can be queued waiting for a permit.
-    /// Default is 0 (no queueing; immediate rejection if limit exceeded).
     /// </summary>
+    /// <value>
+    /// A non-negative integer specifying the queue capacity (validated when <see cref="CustomRateLimiter"/> is <see langword="null"/>). The default value is <c>0</c>.
+    /// </value>
     public int QueueLimit { get; set; }
 
     /// <summary>
-    /// Gets or sets the replenishment time window.
-    /// Default is 1 minute.
+    /// Gets or sets the replenishment time window for window-based or token-bucket limiters.
     /// </summary>
+    /// <value>
+    /// A <see cref="TimeSpan"/> strictly greater than <see cref="TimeSpan.Zero"/> for non-concurrency limiters (or non-negative for <see cref="RateLimiterType.Concurrency"/>) when <see cref="CustomRateLimiter"/> is <see langword="null"/>. The default value is <c>1</c> minute.
+    /// </value>
     public TimeSpan Window { get; set; } = TimeSpan.FromMinutes(1);
 
     /// <summary>
     /// Gets or sets the rate limiter algorithm type.
-    /// Default is <see cref="RateLimiterType.SlidingWindow"/>.
     /// </summary>
+    /// <value>
+    /// A defined <see cref="RateLimiterType"/> enumeration value. The default value is <see cref="RateLimiterType.SlidingWindow"/>.
+    /// </value>
     public RateLimiterType LimiterType { get; set; } = RateLimiterType.SlidingWindow;
 
     /// <summary>

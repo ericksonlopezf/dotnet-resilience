@@ -8,7 +8,7 @@ namespace EricksonLopez.Resilience.Abstractions.Tests;
 public sealed class RetryabilityDecisionTests
 {
     [Fact]
-    public void RetryabilityDecision_HasExpectedValues()
+    public void RetryabilityDecision_WhenInspected_HasExpectedValues()
     {
         ((byte)RetryabilityDecision.Undetermined).Should().Be(0);
         ((byte)RetryabilityDecision.Retry).Should().Be(1);

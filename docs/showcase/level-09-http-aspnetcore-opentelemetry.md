@@ -1,66 +1,54 @@
-# Level 09: Extensions — ASP.NET Core, HttpClient & OpenTelemetry
+# Level 09: Satellite Packages — ASP.NET Core, HttpClient & OpenTelemetry
 
-## 1. Resilient HttpClient Integration
-Attach resilience policies to typed or named `HttpClient` instances via `AddResiliencePolicy` or `AddStandardResilienceHandler`:
+## 1. Resilient `HttpClient` Integration (`Level9Extensions.cs`)
+Attach resilience policies and bounded buffering options (`ResilienceDelegatingHandlerOptions`) via `AddResiliencePolicy` or `AddStandardResilienceHandler`:
 
 ```csharp
 using System;
+using System.Net.Http;
 using EricksonLopez.Resilience.AspNetCore.Extensions;
+using EricksonLopez.Resilience.AspNetCore.Http;
+using EricksonLopez.Resilience.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection;
 
 var services = new ServiceCollection();
 services.AddEricksonLopezResilience();
 
-// Option A: Named policy delegating handler
-services.AddHttpClient("WeatherApi", client =>
-{
-    client.BaseAddress = new Uri("https://api.weather.com/");
-})
-.AddResiliencePolicy("weather-api-policy");
+services.AddHttpClient("WeatherApi", client => client.BaseAddress = new Uri("https://api.weather.example.com/"))
+    .AddResiliencePolicy("http-weather-service", options =>
+    {
+        options.MaxBufferSize = ResilienceDelegatingHandlerOptions.DefaultMaxBufferSize;
+        options.BufferRequestContent = true;
+    });
 
-// Option B: Standard HTTP Resilience Handler preset (Timeout + Retry + Circuit Breaker + Rate Limiter)
-services.AddHttpClient("PaymentGatewayApi", client =>
-{
-    client.BaseAddress = new Uri("https://api.payments.com/");
-})
-.AddStandardResilienceHandler("http-standard-payments", builder =>
-{
-    builder.AddTimeout(TimeSpan.FromSeconds(15));
-});
+services.AddHttpClient("PaymentGatewayApi", client => client.BaseAddress = new Uri("https://api.payments.example.com/"))
+    .AddStandardResilienceHandler("http-standard-payments", builder =>
+        builder.AddTimeout(TimeSpan.FromSeconds(15)));
 ```
 
 ---
 
-## 2. Minimal API Endpoint Metadata
-Declare resilience requirements directly on ASP.NET Core endpoints:
+## 2. Minimal API Endpoint Metadata & `ResilienceEndpointFilter`
+Protect Minimal API routes with `RequireResilience(...)` and `ResilienceEndpointFilter`:
 
 ```csharp
-app.MapPost("/api/orders/checkout", async (CheckoutRequest request, IMediator mediator) =>
+using System.Threading.Tasks;
+using EricksonLopez.Resilience.AspNetCore.Extensions;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+
+RequestDelegate healthDelegate = static ctx =>
 {
-    var result = await mediator.SendAsync(new CheckoutOrderCommand(request));
-    return result.IsSuccess ? Results.Ok(result.Value) : Results.BadRequest(result.Error);
-})
-.RequireResilience("enterprise-checkout-policy");
+    ctx.Response.StatusCode = StatusCodes.Status200OK;
+    return Task.CompletedTask;
+};
+app.MapGet("/health/resilient", healthDelegate).RequireResilience("minimal-endpoint-policy");
 ```
 
 ---
 
-## 3. OpenTelemetry Metrics & Distributed Tracing
-Telemetry callbacks and metrics emit standard W3C semantic attributes:
-
-```csharp
-using EricksonLopez.Resilience.OpenTelemetry;
-using EricksonLopez.Resilience.OpenTelemetry.Extensions;
-
-// Attaching telemetry hooks to strategy options:
-var retryOpt = new RetryStrategyOptions { MaxRetryAttempts = 3 }.WithTelemetry();
-var cbOpt = new CircuitBreakerStrategyOptions { FailureRatio = 0.5 }.WithTelemetry();
-var timeoutOpt = new TimeoutStrategyOptions { Timeout = TimeSpan.FromSeconds(5) }.WithTelemetry();
-
-// Distributed Activity Tracing:
-using var activity = ResilienceActivitySource.StartExecutionActivity(
-    "payment-policy", 
-    "ProcessCharge", 
-    tenantId: "TENANT-01", 
-    correlationId: "CORR-9988");
-```
+## 3. OpenTelemetry Metrics, Cardinality Bounds & Sanitized Tracing
+`Level9Extensions` exercises:
+- `OpenTelemetryResilienceExtensions.WithTelemetry()` on `RetryStrategyOptions`, `CircuitBreakerStrategyOptions`, and `TimeoutStrategyOptions`.
+- `ResilienceMeter.RecordExecution`, `RecordRetry`, `RecordCircuitStateChange`, `RecordTimeout`, `RecordRateLimitRejection`, `IncludeTenantIdTag`, `IncludeOperationNameTag`, `MaxOperationNameLength`.
+- `ResilienceActivitySource.StartExecutionActivity`, `ExceptionSanitizer`, `EnrichWithPayload`, `AttachRequestPayload`, `AttachResponsePayload`, and `RecordException`.

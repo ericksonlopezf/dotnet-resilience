@@ -8,14 +8,15 @@ using Xunit;
 
 namespace EricksonLopez.Resilience.OpenTelemetry.Tests;
 
+[Collection("OpenTelemetryTests")]
 public sealed class ResilienceActivitySourceTests
 {
     [Fact]
-    public void ResilienceActivitySource_ExposesSourceNameAndVersion()
+    public void ResilienceActivitySource_WhenInspected_ExposesSourceNameAndVersion()
     {
         // Assert
         ResilienceActivitySource.SourceName.Should().Be("EricksonLopez.Resilience");
-        ResilienceActivitySource.SourceVersion.Should().Be("2.0.0");
+        ResilienceActivitySource.SourceVersion.Should().Be("3.0.0");
     }
 
     [Fact]
@@ -167,7 +168,160 @@ public sealed class ResilienceActivitySourceTests
         }
         finally
         {
+            ResilienceActivitySource.ExceptionSanitizer = ResilienceActivitySource.DefaultSanitize;
+        }
+    }
+
+    [Fact]
+    public void RecordException_WithCredentials_DefaultSanitizerRedactsPasswordsAndTokens()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => s.Name == ResilienceActivitySource.SourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        using var activity = ResilienceActivitySource.StartExecutionActivity("auth-policy", "login");
+        activity.Should().NotBeNull();
+
+        var exception = new InvalidOperationException("Failed: Server=db;Password=SuperSecret123!;token=xyz789;Bearer my_jwt_token_here");
+
+        ResilienceActivitySource.RecordException(activity, exception);
+
+        activity!.Status.Should().Be(ActivityStatusCode.Error);
+        activity.StatusDescription.Should().NotContain("SuperSecret123!");
+        activity.StatusDescription.Should().NotContain("my_jwt_token_here");
+        activity.StatusDescription.Should().Contain("[REDACTED]");
+
+        var evt = activity.Events.Should().ContainSingle().Subject;
+        var tagsDict = new Dictionary<string, object?>();
+        foreach (var tag in evt.Tags)
+        {
+            tagsDict[tag.Key] = tag.Value;
+        }
+
+        var message = (string)tagsDict["exception.message"]!;
+        message.Should().NotContain("SuperSecret123!");
+        message.Should().NotContain("my_jwt_token_here");
+        message.Should().Contain("[REDACTED]");
+    }
+
+    [Fact]
+    public void RecordException_WhenSanitizerIsNull_StillRedactsCredentials()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => s.Name == ResilienceActivitySource.SourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        using var activity = ResilienceActivitySource.StartExecutionActivity("auth-policy", "login");
+        var exception = new InvalidOperationException("Connection: User=admin;Password=SecretPassword;");
+
+        try
+        {
             ResilienceActivitySource.ExceptionSanitizer = null;
+            ResilienceActivitySource.RecordException(activity, exception);
+
+            activity!.StatusDescription.Should().NotContain("SecretPassword");
+            activity.StatusDescription.Should().Contain("[REDACTED]");
+        }
+        finally
+        {
+            ResilienceActivitySource.ExceptionSanitizer = ResilienceActivitySource.DefaultSanitize;
+        }
+    }
+
+    [Fact]
+    public void RecordException_WhenSanitizerThrows_FallsBackSafelyToDefaultSanitize()
+    {
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => s.Name == ResilienceActivitySource.SourceName,
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        using var activity = ResilienceActivitySource.StartExecutionActivity("auth-policy", "login");
+        var exception = new InvalidOperationException("Connection: Password=LeakedSecret;");
+
+        try
+        {
+            ResilienceActivitySource.ExceptionSanitizer = _ => throw new FormatException("Broken sanitizer");
+            ResilienceActivitySource.RecordException(activity, exception);
+
+            activity!.StatusDescription.Should().NotContain("LeakedSecret");
+            activity.StatusDescription.Should().Contain("[REDACTED]");
+        }
+        finally
+        {
+            ResilienceActivitySource.ExceptionSanitizer = ResilienceActivitySource.DefaultSanitize;
+        }
+    }
+
+    [Fact]
+    public void AttachRequestPayload_WhenEnrichDisabled_IsNoOp()
+    {
+        using var activity = new Activity("TestPayloadActivity");
+        ResilienceActivitySource.EnrichWithPayload = false;
+
+        ResilienceActivitySource.AttachRequestPayload(activity, "{ \"sensitive\": \"credit_card\" }");
+
+        activity.GetTagItem("resilience.payload.request").Should().BeNull();
+    }
+
+    [Fact]
+    public void AttachRequestPayload_WhenEnrichEnabled_AttachesAndTruncates()
+    {
+        using var activity = new Activity("TestPayloadActivity");
+        try
+        {
+            ResilienceActivitySource.EnrichWithPayload = true;
+            var payload = new string('A', 2000);
+
+            ResilienceActivitySource.AttachRequestPayload(activity, payload, maxPayloadLength: 100);
+
+            var tagValue = activity.GetTagItem("resilience.payload.request") as string;
+            tagValue.Should().NotBeNull();
+            tagValue!.Length.Should().Be(100);
+        }
+        finally
+        {
+            ResilienceActivitySource.EnrichWithPayload = false;
+        }
+    }
+
+    [Fact]
+    public void AttachResponsePayload_WhenEnrichDisabled_IsNoOp()
+    {
+        using var activity = new Activity("TestPayloadActivity");
+        ResilienceActivitySource.EnrichWithPayload = false;
+
+        ResilienceActivitySource.AttachResponsePayload(activity, "{ \"data\": \"val\" }");
+
+        activity.GetTagItem("resilience.payload.response").Should().BeNull();
+    }
+
+    [Fact]
+    public void AttachResponsePayload_WhenEnrichEnabled_AttachesAndTruncates()
+    {
+        using var activity = new Activity("TestPayloadActivity");
+        try
+        {
+            ResilienceActivitySource.EnrichWithPayload = true;
+            var payload = new string('B', 500);
+
+            ResilienceActivitySource.AttachResponsePayload(activity, payload, maxPayloadLength: 50);
+
+            var tagValue = activity.GetTagItem("resilience.payload.response") as string;
+            tagValue.Should().NotBeNull();
+            tagValue!.Length.Should().Be(50);
+        }
+        finally
+        {
+            ResilienceActivitySource.EnrichWithPayload = false;
         }
     }
 }

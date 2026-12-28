@@ -40,7 +40,7 @@ public sealed class PollyTypedResiliencePipelineTests
     }
 
     [Fact]
-    public void Constructor_SetsNameCorrectly()
+    public void Constructor_WithValidName_SetsNameCorrectly()
     {
         var pollyPipeline = new global::Polly.ResiliencePipelineBuilder<int>().Build();
         var pipeline = new PollyResiliencePipeline<int>("typed-p", pollyPipeline);
@@ -157,7 +157,7 @@ public sealed class PollyTypedResiliencePipelineTests
     }
 
     [Fact]
-    public async Task Timeout_ThrowsResilienceTimeoutException()
+    public async Task Timeout_WhenExceeded_ThrowsResilienceTimeoutException()
     {
         // Arrange
         var builder = new EcoTypedBuilder("typed-timeout");
@@ -214,7 +214,7 @@ public sealed class PollyTypedResiliencePipelineTests
     }
 
     [Fact]
-    public async Task IsolatedCircuitBreaker_ThrowsCircuitBrokenExceptionWithNullRetryAfter()
+    public async Task IsolatedCircuitBreaker_WhenIsolated_ThrowsCircuitBrokenExceptionWithNullRetryAfter()
     {
         // Arrange
         var pollyBuilder = new global::Polly.ResiliencePipelineBuilder<string>();
@@ -258,7 +258,7 @@ public sealed class PollyTypedResiliencePipelineTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_PropagatesContextPropertiesAndCancellationToken()
+    public async Task ExecuteAsync_WithContext_PropagatesPropertiesAndCancellationToken()
     {
         // Arrange
         var builder = new EcoTypedBuilder("typed-propagate");
@@ -350,14 +350,13 @@ public sealed class PollyTypedResiliencePipelineTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_PropagatesPropertiesAndAttemptNumber_Bidirectionally()
+    public async Task ExecuteAsync_WhenRetried_PropagatesPropertiesAndMaintainsAttemptNumber()
     {
         var pollyPipeline = new global::Polly.ResiliencePipelineBuilder<string>().Build();
         var pipeline = new PollyResiliencePipeline<string>("test-pipeline", pollyPipeline);
 
-        var context = ResilienceContext.Create("test-pipeline")
+        var context = ResilienceContext.Create("test-pipeline", 4)
             .SetProperty("input_prop", "initial_val");
-        context.AttemptNumber = 4;
 
         int observedInitialAttempt = 0;
         ResilienceContext? observedContext = null;
@@ -367,7 +366,6 @@ public sealed class PollyTypedResiliencePipelineTests
             observedInitialAttempt = ctx.AttemptNumber;
             observedContext = ctx;
             ctx.SetProperty("output_prop", "computed_val");
-            ctx.AttemptNumber = 5;
             return "typed_success";
         }, context);
 
@@ -377,16 +375,15 @@ public sealed class PollyTypedResiliencePipelineTests
         observedContext!.Properties["input_prop"].Should().Be("initial_val");
 
         context.Properties["output_prop"].Should().Be("computed_val");
-        context.AttemptNumber.Should().Be(5);
+        context.AttemptNumber.Should().Be(4);
     }
 
     [Fact]
     public async Task ExecuteAsync_WhenPollyStrategyReplacesEcosystemContext_UsesReplacedEcosystemContext()
     {
         var key = new ResiliencePropertyKey<ResilienceContext>("EricksonLopez.Resilience.EcosystemContext");
-        var replacedContext = ResilienceContext.Create("replaced-policy")
+        var replacedContext = ResilienceContext.Create("replaced-policy", 99)
             .SetProperty("replaced_key", "replaced_val");
-        replacedContext.AttemptNumber = 99;
 
         var pollyBuilder = new global::Polly.ResiliencePipelineBuilder<string>();
         pollyBuilder.AddStrategy(_ => new CustomTestStrategy(pCtx =>
@@ -395,8 +392,7 @@ public sealed class PollyTypedResiliencePipelineTests
         }), new TestStrategyOptions());
         var pipeline = new PollyResiliencePipeline<string>("replaced-test", pollyBuilder.Build());
 
-        var originalContext = ResilienceContext.Create("orig-policy");
-        originalContext.AttemptNumber = 1;
+        var originalContext = ResilienceContext.Create("orig-policy", 1);
 
         ResilienceContext? observed = null;
         var res = await pipeline.ExecuteAsync(async ctx =>

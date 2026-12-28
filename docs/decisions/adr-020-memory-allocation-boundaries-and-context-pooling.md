@@ -12,7 +12,7 @@ High-throughput distributed systems in .NET 10 process tens of thousands of requ
 Investigation and memory profiling revealed:
 1. Reusing a mutable execution context across concurrent threads or requests without complete, guaranteed reset creates severe state contamination vulnerabilities (e.g. leaking `CorrelationId`, `TenantId`, or authorization claims across tenants).
 2. The third-party execution engine (Polly v8+) already manages its own internal execution context pool via `global::Polly.ResilienceContextPool.Shared`.
-3. The ecosystem's `ResilienceContext` holds only immutable scalars (`PolicyName`, `OperationName`, `CorrelationId`, `TenantId`, `CancellationToken`) and defers property dictionary instantiation via `LazyInitializer`, resulting in zero dictionary allocations on standard fast paths and a bounded overhead of ~32 to 112 bytes.
+3. The ecosystem's `ResilienceContext` holds only immutable scalars (`PolicyName`, `OperationName`, `CorrelationId`, `TenantId`, `CancellationToken`) and defers property dictionary instantiation via `LazyInitializer`, resulting in zero dictionary allocations on standard fast paths. Under `BenchmarkDotNet` (`benchmarks/results/baseline.json`), steady-state strategy paths allocate **`0 B`** (`DirectPollyExecution` / `PassthroughResiliencePipeline`), **`24 B`** (`Retry` / `CircuitBreaker`), **`40 B`** (`RateLimiter`), or **`264 B`** (`Timeout(30s)` linked `CancellationTokenSource` + context isolation).
 
 ## Decision
 1. **Engine-Level Context Pooling**:
@@ -32,4 +32,4 @@ Investigation and memory profiling revealed:
 - Negligible Gen0 allocation pressure with instant, ephemeral garbage collection.
 
 ### Negative / Tradeoffs
-- Incurs a small, bounded heap allocation (~32 to 112 bytes) per execution invocation.
+- Incurs a small, bounded heap allocation (`24 B–264 B` depending on active strategies in `benchmarks/results/baseline.json`) per execution invocation rather than risking pooled cross-tenant state leakage.

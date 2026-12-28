@@ -16,37 +16,61 @@ namespace EricksonLopez.Resilience;
 /// The identity properties <see cref="PolicyName"/>, <see cref="OperationName"/>, <see cref="CorrelationId"/>,
 /// <see cref="TenantId"/>, and <see cref="CancellationToken"/> are set at construction and are immutable for the lifetime
 /// of the context instance. <see cref="SetProperty"/> mutates the internal properties dictionary thread-safely in-place.
-/// <see cref="AttemptNumber"/> is the sole mutable scalar field: it is incremented by the executor framework after each
-/// retry attempt to allow callbacks and classifiers to observe the current attempt index.
+/// <see cref="AttemptNumber"/> is an immutable attempt index: it defaults to 1 and can be updated thread-safely
+/// via <see cref="WithAttemptNumber(int)"/> to obtain an attempt-scoped copy-on-write snapshot.
 /// </para>
 /// </remarks>
 public sealed class ResilienceContext
 {
-    private static readonly IReadOnlyDictionary<string, object?> s_emptyProperties = new System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>(new Dictionary<string, object?>());
+    private static readonly IReadOnlyDictionary<string, object?> _emptyProperties = new System.Collections.ObjectModel.ReadOnlyDictionary<string, object?>(new Dictionary<string, object?>());
     private ConcurrentDictionary<string, object?>? _properties;
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="ResilienceContext"/> class.
+    /// Initializes a new instance of the <see cref="ResilienceContext"/> class with default initial attempt index (1).
     /// </summary>
     /// <param name="policyName">The unique identifier of the resilience policy.</param>
     /// <param name="operationName">The optional human-readable name of the executing operation.</param>
     /// <param name="correlationId">The optional correlation identifier for distributed tracing.</param>
     /// <param name="tenantId">The optional tenant identifier for multi-tenant isolation.</param>
     /// <param name="cancellationToken">The cancellation token associated with the execution.</param>
-    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
     public ResilienceContext(
         string policyName,
         string? operationName = null,
         string? correlationId = null,
         string? tenantId = null,
         CancellationToken cancellationToken = default)
+        : this(policyName, operationName, correlationId, tenantId, 1, cancellationToken)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ResilienceContext"/> class with an explicit attempt index.
+    /// </summary>
+    /// <param name="policyName">The unique identifier of the resilience policy.</param>
+    /// <param name="operationName">The optional human-readable name of the executing operation.</param>
+    /// <param name="correlationId">The optional correlation identifier for distributed tracing.</param>
+    /// <param name="tenantId">The optional tenant identifier for multi-tenant isolation.</param>
+    /// <param name="attemptNumber">The 1-based attempt index for this execution context.</param>
+    /// <param name="cancellationToken">The cancellation token associated with the execution.</param>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="attemptNumber"/> is less than 0.</exception>
+    public ResilienceContext(
+        string policyName,
+        string? operationName,
+        string? correlationId,
+        string? tenantId,
+        int attemptNumber,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policyName);
+        ArgumentOutOfRangeException.ThrowIfLessThan(attemptNumber, 0);
 
         PolicyName = policyName;
         OperationName = operationName ?? policyName;
         CorrelationId = correlationId;
         TenantId = tenantId;
+        AttemptNumber = attemptNumber;
         CancellationToken = cancellationToken;
     }
 
@@ -76,19 +100,19 @@ public sealed class ResilienceContext
     public CancellationToken CancellationToken { get; }
 
     /// <summary>
-    /// Gets or sets the current execution attempt index (1-based).
+    /// Gets the current execution attempt index (1-based).
     /// </summary>
     /// <remarks>
-    /// Unlike other context properties which are immutable after construction, <see cref="AttemptNumber"/> is mutable
-    /// and is incremented by the executor framework on each retry attempt. Defaults to <c>1</c> at first execution.
-    /// Do not rely on this value being stable across concurrent references to the same context instance.
+    /// <see cref="AttemptNumber"/> is immutable for the lifetime of this context instance, defaulting to <c>1</c>.
+    /// To produce a context with an updated attempt index without mutating shared state or introducing data races
+    /// across parallel speculative attempts (e.g. hedging), call <see cref="WithAttemptNumber(int)"/>.
     /// </remarks>
-    public int AttemptNumber { get; set; } = 1;
+    public int AttemptNumber { get; init; } = 1;
 
     /// <summary>
     /// Gets a read-only view of custom context properties.
     /// </summary>
-    public IReadOnlyDictionary<string, object?> Properties => _properties ?? s_emptyProperties;
+    public IReadOnlyDictionary<string, object?> Properties => _properties ?? _emptyProperties;
 
     /// <summary>
     /// Creates a new <see cref="ResilienceContext"/> instance with the specified operation name.
@@ -97,10 +121,12 @@ public sealed class ResilienceContext
     /// <returns>A new context instance with the updated operation name.</returns>
     public ResilienceContext WithOperationName(string operationName)
     {
-        var next = new ResilienceContext(PolicyName, operationName, CorrelationId, TenantId, CancellationToken)
+        if (string.Equals(operationName, OperationName, StringComparison.Ordinal))
         {
-            AttemptNumber = AttemptNumber
-        };
+            return this;
+        }
+
+        var next = new ResilienceContext(PolicyName, operationName, CorrelationId, TenantId, AttemptNumber, CancellationToken);
         CopyPropertiesTo(next);
         return next;
     }
@@ -112,25 +138,29 @@ public sealed class ResilienceContext
     /// <returns>A new context instance with the updated correlation identifier.</returns>
     public ResilienceContext WithCorrelationId(string correlationId)
     {
-        var next = new ResilienceContext(PolicyName, OperationName, correlationId, TenantId, CancellationToken)
+        if (string.Equals(correlationId, CorrelationId, StringComparison.Ordinal))
         {
-            AttemptNumber = AttemptNumber
-        };
+            return this;
+        }
+
+        var next = new ResilienceContext(PolicyName, OperationName, correlationId, TenantId, AttemptNumber, CancellationToken);
         CopyPropertiesTo(next);
         return next;
     }
 
     /// <summary>
-    /// Creates a new <see cref="ResilienceContext"/> instance with the specified tenant identifier.
+    /// Returns a cloned context carrying <paramref name="tenantId"/>, or the current instance when equal by ordinal comparison.
     /// </summary>
-    /// <param name="tenantId">The tenant identifier.</param>
-    /// <returns>A new context instance with the updated tenant identifier.</returns>
+    /// <param name="tenantId">Tenant partition identifier propagated across pipeline stages and telemetry.</param>
+    /// <returns>A context carrying <paramref name="tenantId"/> and shallow-copied property entries.</returns>
     public ResilienceContext WithTenantId(string tenantId)
     {
-        var next = new ResilienceContext(PolicyName, OperationName, CorrelationId, tenantId, CancellationToken)
+        if (string.Equals(tenantId, TenantId, StringComparison.Ordinal))
         {
-            AttemptNumber = AttemptNumber
-        };
+            return this;
+        }
+
+        var next = new ResilienceContext(PolicyName, OperationName, CorrelationId, tenantId, AttemptNumber, CancellationToken);
         CopyPropertiesTo(next);
         return next;
     }
@@ -140,12 +170,17 @@ public sealed class ResilienceContext
     /// </summary>
     /// <param name="attemptNumber">The attempt number.</param>
     /// <returns>A new context instance with the updated attempt number.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="attemptNumber"/> is less than 0.</exception>
     public ResilienceContext WithAttemptNumber(int attemptNumber)
     {
-        var next = new ResilienceContext(PolicyName, OperationName, CorrelationId, TenantId, CancellationToken)
+        ArgumentOutOfRangeException.ThrowIfLessThan(attemptNumber, 0);
+
+        if (attemptNumber == AttemptNumber)
         {
-            AttemptNumber = attemptNumber
-        };
+            return this;
+        }
+
+        var next = new ResilienceContext(PolicyName, OperationName, CorrelationId, TenantId, attemptNumber, CancellationToken);
         CopyPropertiesTo(next);
         return next;
     }
@@ -156,7 +191,7 @@ public sealed class ResilienceContext
     /// <param name="key">The property key.</param>
     /// <param name="value">The property value.</param>
     /// <returns>The current context instance for method chaining.</returns>
-    /// <exception cref="ArgumentException"><paramref name="key"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is <see langword="null"/> or whitespace.</exception>
     public ResilienceContext SetProperty(string key, object? value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -172,7 +207,7 @@ public sealed class ResilienceContext
     /// <param name="key">The property key.</param>
     /// <param name="value">When this method returns, contains the property value if found and of type <typeparamref name="T"/>; otherwise, the default value.</param>
     /// <returns><see langword="true"/> if the property exists and matches the specified type; otherwise, <see langword="false"/>.</returns>
-    /// <exception cref="ArgumentException"><paramref name="key"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentException"><paramref name="key"/> is <see langword="null"/> or whitespace.</exception>
     public bool TryGetProperty<T>(string key, out T? value)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -193,9 +228,24 @@ public sealed class ResilienceContext
     /// <param name="policyName">The name of the resilience policy.</param>
     /// <param name="cancellationToken">The cancellation token.</param>
     /// <returns>A new <see cref="ResilienceContext"/> instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
     public static ResilienceContext Create(string policyName, CancellationToken cancellationToken = default)
     {
         return new ResilienceContext(policyName, cancellationToken: cancellationToken);
+    }
+
+    /// <summary>
+    /// Creates a default empty context for a given policy name, initial attempt number, and optional cancellation token.
+    /// </summary>
+    /// <param name="policyName">The name of the resilience policy.</param>
+    /// <param name="attemptNumber">The initial attempt index.</param>
+    /// <param name="cancellationToken">The cancellation token.</param>
+    /// <returns>A new <see cref="ResilienceContext"/> instance.</returns>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="attemptNumber"/> is less than 0.</exception>
+    public static ResilienceContext Create(string policyName, int attemptNumber, CancellationToken cancellationToken = default)
+    {
+        return new ResilienceContext(policyName, operationName: null, correlationId: null, tenantId: null, attemptNumber, cancellationToken);
     }
 
     /// <summary>
@@ -205,10 +255,12 @@ public sealed class ResilienceContext
     /// <returns>A new context instance with the updated cancellation token.</returns>
     public ResilienceContext WithCancellationToken(CancellationToken cancellationToken)
     {
-        var next = new ResilienceContext(PolicyName, OperationName, CorrelationId, TenantId, cancellationToken)
+        if (cancellationToken == CancellationToken)
         {
-            AttemptNumber = AttemptNumber
-        };
+            return this;
+        }
+
+        var next = new ResilienceContext(PolicyName, OperationName, CorrelationId, TenantId, AttemptNumber, cancellationToken);
         CopyPropertiesTo(next);
         return next;
     }
@@ -217,7 +269,7 @@ public sealed class ResilienceContext
     /// Copies all custom properties from this context to the specified destination context.
     /// </summary>
     /// <param name="destination">The destination context.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="destination"/> is <see langword="null"/>.</exception>
     public void CopyPropertiesTo(ResilienceContext destination)
     {
         ArgumentNullException.ThrowIfNull(destination);

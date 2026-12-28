@@ -6,8 +6,8 @@ Thank you for your interest in contributing to `EricksonLopez.Resilience`! We we
 
 ## Prerequisites
 
-- **.NET 10.0 SDK** (with support for multi-targeting `net8.0`, `net9.0`, and `net10.0`).
-- C# 13 / 14 support.
+- **.NET 10.0 SDK** (`net10.0`).
+- C# 14.0 support.
 - Any modern IDE (Visual Studio 2022 / VS Code with C# Dev Kit / JetBrains Rider).
 - PowerShell 7+ (`pwsh`) for running repository governance and compliance scripts.
 
@@ -17,7 +17,7 @@ Thank you for your interest in contributing to `EricksonLopez.Resilience`! We we
 
 ```
 dotnet-resilience/
-├── src/                                  # Production library packages (multi-targeting net8.0;net9.0;net10.0)
+├── src/                                  # Production library packages (pure net10.0 LTS)
 │   ├── EricksonLopez.Resilience.Abstractions/
 │   ├── EricksonLopez.Resilience/
 │   ├── EricksonLopez.Resilience.Polly/
@@ -68,7 +68,7 @@ dotnet publish tests/EricksonLopez.Resilience.AotSmokeTest/EricksonLopez.Resilie
 
 ### 4. Run Executable Showcase
 ```bash
-dotnet run --project samples/Showcase/EricksonLopez.Resilience.Showcase.csproj -- all
+dotnet run --project samples/Showcase/EricksonLopez.Resilience.Showcase.csproj -- --all
 ```
 
 ### 5. Run Benchmarks
@@ -106,12 +106,14 @@ pwsh -File scripts/verify-compliance.ps1
    - `Core` (L2) must never reference Polly or third-party engines.
    - `Polly` (L4) is strictly an infrastructure adapter.
 3. **Native AOT & Trimming**: No runtime reflection on the critical execution path. Maintain `<IsAotCompatible>true</IsAotCompatible>` and `<EnableTrimAnalyzer>true</EnableTrimAnalyzer>`.
-4. **Documentation**:
-   - XML doc comments are required on all public types and members.
+4. **Documentation & Explicit Imports**:
+   - XML doc comments are required on all public types and members (`CS1591 = 0`).
+   - `<ImplicitUsings>disable</ImplicitUsings>` and `<Nullable>enable</Nullable>` are mandatory across all projects.
    - All documentation in `docs/` must use English and kebab-case filenames.
-5. **Code Style**:
-   - Follow standard `.editorconfig` rules.
-   - Use file-scoped namespaces, nullable reference types, and expression-bodied members where appropriate.
+5. **Code Style & Naming Invariants**:
+   - Follow standard `.editorconfig` rules and ASCII `Erickson Lopez` copyright headers.
+   - Maintain strict `Count == 1` top-level type per `.cs` file in `src/`.
+   - Test methods follow the Roy Osherove naming standard `Method_Scenario_Result` (`ADR-038`).
 
 ---
 

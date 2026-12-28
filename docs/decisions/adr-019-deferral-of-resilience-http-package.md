@@ -1,7 +1,7 @@
-# ADR-019: Deferral of EricksonLopez.Resilience.Http Package (L2)
+# ADR-019: Consolidation of HTTP Resilience in EricksonLopez.Resilience.AspNetCore (L2)
 
 ## Status
-Deferred — Planned for v1.3.0 pending adoption signals
+Accepted (Explicit Package Boundary)
 
 ## Date
 2026-09-04
@@ -9,10 +9,10 @@ Deferred — Planned for v1.3.0 pending adoption signals
 ## Context
 `ResilienceDelegatingHandler` and `HttpClientResilienceExtensions` (including `AddStandardResilienceHandler()`) currently live in `EricksonLopez.Resilience.AspNetCore`. However, these components only require `Microsoft.Extensions.Http`, not the full ASP.NET Core stack. This means that Worker Services, Console applications, and Azure Functions cannot use HTTP resilience integration without taking a dependency on ASP.NET Core.
 
-A proposed `EricksonLopez.Resilience.Http` package would extract these components so that any `IHttpClientFactory`-based host — without ASP.NET Core — could use the HTTP resilience handler.
+A separate `EricksonLopez.Resilience.Http` package was evaluated to extract these components so that any `IHttpClientFactory`-based host — without ASP.NET Core — could use the HTTP resilience handler.
 
 ## Decision
-**The `EricksonLopez.Resilience.Http` package is explicitly deferred.** HTTP resilience remains in `EricksonLopez.Resilience.AspNetCore` for v1.x.
+**`EricksonLopez.Resilience.Http` is intentionally omitted to prevent package proliferation.** HTTP client resilience remains consolidated in `EricksonLopez.Resilience.AspNetCore`.
 
 Rationale:
 1. **Low Current Impact**: The target segment (DDD applications with Clean Architecture) is predominantly ASP.NET Core based. Worker Services or Console-only consumers are an uncommon use case at the current adoption stage.
@@ -21,6 +21,6 @@ Rationale:
 4. **Re-export Strategy Viable**: When `EricksonLopez.Resilience.Http` is eventually created, `AspNetCore` can re-export via a project reference without breaking existing consumers.
 
 ## Revisit Criteria
-- Documented user requests from Worker Service or Console-app consumers needing HTTP resilience without ASP.NET Core.
-- Overall package adoption reaches a level where the maintenance overhead of a 9th package is justified.
-- v1.3.0 release window planning.
+- Documented user requests from Worker Service or Console-app consumers needing HTTP resilience without `Microsoft.AspNetCore.App` (`FrameworkReference` in `src/EricksonLopez.Resilience.AspNetCore`).
+- Overall package adoption reaches a level where the maintenance overhead of an extra package is justified.
+- Next major release planning window (retained as intentional boundary through v3.0.0).

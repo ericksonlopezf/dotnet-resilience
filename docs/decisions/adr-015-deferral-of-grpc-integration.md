@@ -1,7 +1,7 @@
-# ADR-015: Deferral of EricksonLopez.Resilience.Grpc Integration
+# ADR-015: Scope Boundary for gRPC Integration
 
 ## Status
-Deferred — Revisit when documented user demand exists
+Accepted (Explicit Scope Exclusion)
 
 ## Date
 2026-09-04
@@ -10,7 +10,7 @@ Deferred — Revisit when documented user demand exists
 gRPC is a widely adopted inter-service communication protocol in microservice architectures. A `ClientInterceptor` implementation that wraps gRPC calls with ecosystem resilience pipelines was considered as an integration layer analogous to `ResilienceDelegatingHandler` for HttpClient.
 
 ## Decision
-**A dedicated `EricksonLopez.Resilience.Grpc` package is explicitly deferred.** No gRPC interceptor will be included in the current package surface.
+**A dedicated `EricksonLopez.Resilience.Grpc` package is excluded from the package surface.** No gRPC-specific interceptor package is shipped; consumers apply resilience via `GrpcChannelOptions.HttpHandler` with `ResilienceDelegatingHandler`.
 
 Rationale:
 1. **Low Proven Demand**: There are no documented user requests or GitHub issues indicating that gRPC resilience integration is a blocking concern for the target segment (DDD/Clean Architecture applications primarily using HTTP and Mediator patterns).

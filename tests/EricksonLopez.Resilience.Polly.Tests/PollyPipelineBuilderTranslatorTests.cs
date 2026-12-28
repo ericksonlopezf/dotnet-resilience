@@ -395,6 +395,7 @@ public sealed class PollyPipelineBuilderTranslatorTests
         await act.Should().ThrowAsync<RateLimitRejectedException>();
     }
 
+#pragma warning disable CS0618
     [Fact]
     public async Task TranslateAndBuild_Hedging_Untyped_UsesDefaultTransientClassifierWhenPredicateIsNull()
     {
@@ -427,6 +428,7 @@ public sealed class PollyPipelineBuilderTranslatorTests
         result.Should().Be("Recovered");
         attempts.Should().Be(2);
     }
+#pragma warning restore CS0618
 
     [Fact]
     public async Task TranslateAndBuild_Hedging_UntypedInTypedBuilder_ExecutesRetry()
@@ -611,6 +613,7 @@ public sealed class PollyPipelineBuilderTranslatorTests
         res.Should().Be("fallback-val");
     }
 
+#pragma warning disable CS0618
     [Fact]
     public async Task TranslateAndBuild_Hedging_ExplicitPredicates_ConfiguresCorrectly()
     {
@@ -658,6 +661,7 @@ public sealed class PollyPipelineBuilderTranslatorTests
         typedRes.Should().Be("ok");
         typedAttempts.Should().Be(2);
     }
+#pragma warning restore CS0618
 
     [Fact]
     public async Task TranslateAndBuild_TypedRetry_WhenPredicateReturnsFalse_DoesNotRetry()
@@ -1188,6 +1192,7 @@ public sealed class PollyPipelineBuilderTranslatorTests
         }
     }
 
+#pragma warning disable CS0618
     [Fact]
     public async Task TranslateAndBuild_HedgingFallback_UntypedAndTyped_ConfiguresPropertiesCorrectly()
     {
@@ -1272,6 +1277,7 @@ public sealed class PollyPipelineBuilderTranslatorTests
         defRes.Should().Be("typed-def-done");
         defAttempts.Should().Be(2);
     }
+#pragma warning restore CS0618
 
     [Fact]
     public async Task TranslateAndBuild_Callbacks_PreservesEcosystemContextProperties()

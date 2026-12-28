@@ -233,5 +233,108 @@ public sealed class ResilienceDelegatingHandlerTests
         innerHandler.Calls.Should().Be(2);
     }
 
+    [Fact]
+    public async Task SendAsync_ContentExceedingMaxBufferSize_ThrowsInvalidOperationException()
+    {
+        // Arrange
+        var mockExecutor = new InspectingResilienceExecutor();
+        var innerHandler = new MockHttpHandler();
+        var options = new ResilienceDelegatingHandlerOptions
+        {
+            MaxBufferSize = 1024 // 1 KB limit
+        };
+
+        var handler = new ResilienceDelegatingHandler(mockExecutor, "limit-policy", options)
+        {
+            InnerHandler = innerHandler
+        };
+
+        var invoker = new HttpMessageInvoker(handler);
+        var largeContent = new byte[2048]; // 2 KB payload
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.com/upload")
+        {
+            Content = new ByteArrayContent(largeContent)
+        };
+
+        // Act & Assert
+        Func<Task> act = async () => await invoker.SendAsync(request, CancellationToken.None);
+        var ex = await act.Should().ThrowAsync<InvalidOperationException>();
+        ex.Which.Message.Should().Contain("exceeds the configured maximum buffer limit");
+    }
+
+    [Fact]
+    public async Task SendAsync_BufferRequestContentFalse_DoesNotBufferLargePayload()
+    {
+        // Arrange
+        var mockExecutor = new InspectingResilienceExecutor();
+        var innerHandler = new MockHttpHandler();
+        var options = new ResilienceDelegatingHandlerOptions
+        {
+            MaxBufferSize = 100,
+            BufferRequestContent = false // Opt out of buffering
+        };
+
+        var handler = new ResilienceDelegatingHandler(mockExecutor, "streaming-policy", options)
+        {
+            InnerHandler = innerHandler
+        };
+
+        var invoker = new HttpMessageInvoker(handler);
+        var payload = new byte[500]; // larger than 100, but buffering is disabled
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://example.com/stream")
+        {
+            Content = new ByteArrayContent(payload)
+        };
+
+        // Act
+        var response = await invoker.SendAsync(request, CancellationToken.None);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public void Options_NegativeMaxBufferSize_ThrowsArgumentOutOfRangeException()
+    {
+        var options = new ResilienceDelegatingHandlerOptions();
+        Action act = () => options.MaxBufferSize = -1;
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
+    [Fact]
+    public async Task SendAsync_WhenExecuting_PropagatesCancellationTokenToAmbientScope()
+    {
+        // Arrange
+        CancellationToken observedAmbientToken = default;
+        var mockExecutor = new InspectingResilienceExecutor();
+        var innerHandler = new MockHttpHandler();
+        var handler = new ResilienceDelegatingHandler(mockExecutor, "ambient-policy")
+        {
+            InnerHandler = new DelegateHandler((req, ct) =>
+            {
+                observedAmbientToken = ResilienceExecutionContextScope.CurrentToken;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            })
+        };
+
+        var invoker = new HttpMessageInvoker(handler);
+        using var request = new HttpRequestMessage(HttpMethod.Get, "https://example.com/test");
+        using var cts = new CancellationTokenSource();
+
+        // Act
+        var response = await invoker.SendAsync(request, cts.Token);
+
+        // Assert
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        observedAmbientToken.Should().Be(cts.Token);
+    }
+
+    private sealed class DelegateHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> _func;
+        public DelegateHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> func) => _func = func;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => _func(request, cancellationToken);
+    }
+
     #endregion
 }

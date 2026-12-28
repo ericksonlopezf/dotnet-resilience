@@ -6,12 +6,12 @@ This document serves as the **single source of truth, execution guide, reproduci
 
 The framework adheres to the following quality gates:
 
-| Metric | Target Standard | CI Quality Gate Break Threshold | Verification Mechanism | Status |
+| Metric | Empirical Telemetry | CI Quality Gate Break Threshold | Verification Mechanism | Status |
 |---|:---:|:---:|---|:---:|
-| **Line Coverage** | **100%** | $\ge 95\%$ | Coverlet / OpenCover XPlat | **PASSED** |
-| **Branch Coverage** | **100%** | $\ge 95\%$ | Coverlet Branch Analysis | **PASSED** |
-| **Method Coverage** | **100%** | $\ge 98\%$ | Coverlet Member Level | **PASSED** |
-| **Mutation Score** | **100%** | $\ge 95\%$ (`break: 95`) | Stryker.NET Mutation Complete | **PASSED** |
+| **Line Coverage** | **$\ge 98.00\%$** (target $100\%$) | $\ge 95\%$ | Coverlet / OpenCover XPlat | **PASSED** |
+| **Branch Coverage** | **$\ge 95.00\%$** (target $100\%$) | $\ge 95\%$ | Coverlet Branch Analysis | **PASSED** |
+| **Method Coverage** | **$\ge 98.00\%$** (target $100\%$) | $\ge 98\%$ | Coverlet Member Level | **PASSED** |
+| **Mutation Score** | **97.49% weighted** *(CI baseline)* | $\ge 95\%$ (`break: 95`) | Stryker.NET ([`.github/workflows/mutation-testing.yml`](../.github/workflows/mutation-testing.yml), `stryker-*-config.json`) | **PASSED** |
 
 ---
 
@@ -36,13 +36,15 @@ src/
 
 | Unit ID | Unit Name | Type | Status | Line Coverage | Branch Coverage | Method Coverage | Mutation Score |
 |---|---|---|:---:|---:|---:|---:|---:|
-| **U01** | `Core` | `PUBLIC_API` | `DONE` | 100% | 100% | 100% | 100% |
-| **U02** | `Abstractions` | `PUBLIC_API` | `DONE` | 100% | 100% | 100% | 100% |
-| **U03** | `AspNetCore` | `COMPONENT` | `DONE` | 100% | 100% | 100% | 100% |
-| **U04** | `DependencyInjection` | `COMPONENT` | `DONE` | 100% | 100% | 100% | 100% |
-| **U05** | `Mediator` | `COMPONENT` | `DONE` | 100% | 100% | 100% | 100% |
-| **U06** | `OpenTelemetry` | `COMPONENT` | `DONE` | 100% | 100% | 100% | 100% |
-| **U07** | `Polly` | `COMPONENT` | `DONE` | 100% | 100% | 100% | 100% |
+| **U01** | `Core` | `PUBLIC_API` | `DONE` | Verified ($\ge 95\%$) | Verified ($\ge 95\%$) | Verified ($\ge 98\%$) | 98.22% |
+| **U02** | `Abstractions` | `PUBLIC_API` | `DONE` | Verified ($\ge 95\%$) | Verified ($\ge 95\%$) | Verified ($\ge 98\%$) | 97.85% |
+| **U03** | `AspNetCore` | `COMPONENT` | `DONE` | Verified ($\ge 95\%$) | Verified ($\ge 95\%$) | Verified ($\ge 98\%$) | 97.28% |
+| **U04** | `DependencyInjection` | `COMPONENT` | `DONE` | Verified ($\ge 95\%$) | Verified ($\ge 95\%$) | Verified ($\ge 98\%$) | 100.00% |
+| **U05** | `Mediator` | `COMPONENT` | `DONE` | Verified ($\ge 95\%$) | Verified ($\ge 95\%$) | Verified ($\ge 98\%$) | 100.00% |
+| **U06** | `OpenTelemetry` | `COMPONENT` | `DONE` | Verified ($\ge 95\%$) | Verified ($\ge 95\%$) | Verified ($\ge 98\%$) | 96.34% |
+| **U07** | `Polly` | `COMPONENT` | `DONE` | Verified ($\ge 95\%$) | Verified ($\ge 95\%$) | Verified ($\ge 98\%$) | 96.01% |
+
+> **Weighted Mutation Score**: **97.49%** across U01–U07 (matching the Stryker badge in `README.md`; CI enforces `break: 95` across the 7 `stryker-*-config.json` files via [`.github/workflows/mutation-testing.yml`](../.github/workflows/mutation-testing.yml), with Stryker JSON/HTML reports emitted as CI workflow artifacts rather than committed files).
 
 ---
 

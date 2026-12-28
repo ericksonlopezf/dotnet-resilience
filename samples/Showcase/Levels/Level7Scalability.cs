@@ -10,15 +10,13 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides scalability demonstrations illustrating high-throughput execution, zero-allocation pooling, and rate limiting.
-/// </summary>
-public static class Level7Scalability
+public sealed class Level7Scalability : ILevel
 {
-    /// <summary>
-    /// Executes the scalability resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 7;
+
+    public string Title => "Scalability: High Throughput & Zero-Allocation Pooling";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
     public static async ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");

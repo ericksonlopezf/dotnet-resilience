@@ -18,7 +18,7 @@ We introduce first-class Result Pattern evaluation via `IResultRetryClassifier` 
 3. **Category Fallbacks**:
    - `ErrorType.Unavailable` and `ErrorType.Infrastructure` are classified as retryable by default.
    - `ErrorType.Validation`, `ErrorType.Domain`, `ErrorType.Unauthorized`, `ErrorType.Forbidden`, `ErrorType.NotFound`, and `ErrorType.Conflict` are strictly non-retryable.
-4. **Convenience Extensions**: `builder.AddResultRetry()` seamlessly configures both exception-based and Result-based retries.
+4. **Convenience Extensions**: `builder.AddResultRetry()` configures both exception-based and Result-based retries in a single stage.
 
 ## Consequences
 ### Positive

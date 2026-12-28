@@ -2,7 +2,7 @@
 
 ## 1. Published Packages
 
-All 7 packages in the `EricksonLopez.Resilience` ecosystem target `net8.0;net9.0;net10.0` and are published to [NuGet.org](https://www.nuget.org/).
+All 7 packages in the `EricksonLopez.Resilience` ecosystem target pure `.NET 10 LTS` (`net10.0`) and are published to [NuGet.org](https://www.nuget.org/).
 
 | Package | NuGet Layer | NuGet |
 |---|---|:---:|
@@ -18,17 +18,17 @@ All 7 packages in the `EricksonLopez.Resilience` ecosystem target `net8.0;net9.0
 
 ## 2. Framework Compatibility Matrix
 
-All packages are multi-targeted and fully compatible across all three LTS/Current .NET generations.
+All packages target pure `.NET 10.0 LTS` (`net10.0`) with zero legacy polyfills and 100% Native AOT & trimming compliance.
 
-| Package | .NET 8.0 | .NET 9.0 | .NET 10.0 | Native AOT | Trimming-Safe |
-|---|:---:|:---:|:---:|:---:|:---:|
-| `EricksonLopez.Resilience.Abstractions` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `EricksonLopez.Resilience` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `EricksonLopez.Resilience.Polly` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `EricksonLopez.Resilience.DependencyInjection` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `EricksonLopez.Resilience.Mediator` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `EricksonLopez.Resilience.OpenTelemetry` | ✅ | ✅ | ✅ | ✅ | ✅ |
-| `EricksonLopez.Resilience.AspNetCore` | ✅ | ✅ | ✅ | ✅ | ✅ |
+| Package | .NET 10.0 LTS (`net10.0`) | Native AOT | Trimming-Safe |
+|---|:---:|:---:|:---:|
+| `EricksonLopez.Resilience.Abstractions` | ✅ | ✅ | ✅ |
+| `EricksonLopez.Resilience` | ✅ | ✅ | ✅ |
+| `EricksonLopez.Resilience.Polly` | ✅ | ✅ | ✅ |
+| `EricksonLopez.Resilience.DependencyInjection` | ✅ | ✅ | ✅ |
+| `EricksonLopez.Resilience.Mediator` | ✅ | ✅ | ✅ |
+| `EricksonLopez.Resilience.OpenTelemetry` | ✅ | ✅ | ✅ |
+| `EricksonLopez.Resilience.AspNetCore` | ✅ | ✅ | ✅ |
 
 ---
 
@@ -40,32 +40,30 @@ All production and test dependency versions are centrally managed in [`Directory
 
 | Package | Pinned Version | Used By |
 |---|---|---|
-| `EricksonLopez.Result` | `2.0.0` | `EricksonLopez.Resilience` (Core) |
-| `EricksonLopez.Mediator` | `1.0.0` | `EricksonLopez.Resilience.Mediator` |
-| `Polly.Core` | `8.7.0` | `EricksonLopez.Resilience.Polly` (L4 only) |
-| `Polly.RateLimiting` | `8.7.0` | `EricksonLopez.Resilience.Polly` (L4 only) |
-| `System.Threading.RateLimiting` | `10.0.11` | `EricksonLopez.Resilience.Abstractions` |
-| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.11` | DI, Mediator |
-| `Microsoft.Extensions.DependencyInjection` | `10.0.11` | DI |
-| `Microsoft.Extensions.Configuration` | `10.0.11` | DI |
-| `Microsoft.Extensions.Configuration.Abstractions` | `10.0.11` | DI |
-| `Microsoft.Extensions.Options` | `10.0.11` | DI |
-| `Microsoft.Extensions.Logging.Abstractions` | `10.0.11` | DI |
-| `Microsoft.Extensions.Http` | `10.0.11` | AspNetCore |
-| `Microsoft.AspNetCore.Http.Abstractions` | `2.3.12` | AspNetCore |
-| `OpenTelemetry.Api` | `1.18.0` | OpenTelemetry |
-| `Microsoft.SourceLink.GitHub` | `8.0.0` | All production packages |
+| `EricksonLopez.Result` | `4.0.0` | `EricksonLopez.Resilience` (Core) |
+| `EricksonLopez.Mediator` | `3.0.0` | `EricksonLopez.Resilience.Mediator` |
+| `Polly.Core` | `8.8.0` | `EricksonLopez.Resilience.Polly` (L4 only) |
+| `Polly.RateLimiting` | `8.8.0` | `EricksonLopez.Resilience.Polly` (L4 only) |
+| `System.Threading.RateLimiting` | `10.0.12` | `EricksonLopez.Resilience.Abstractions`, `EricksonLopez.Resilience.Polly` |
+| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.16` | `DependencyInjection`, `Mediator` |
+| `Microsoft.Extensions.Configuration.Abstractions` | `10.0.12` | `DependencyInjection` |
+| `Microsoft.Extensions.Options` | `10.0.12` | `DependencyInjection` |
+| `Microsoft.Extensions.Logging.Abstractions` | `10.0.12` | `DependencyInjection`, `Polly` |
+| `Microsoft.AspNetCore.App` *(FrameworkReference)* | `.NET 10 SDK` | `EricksonLopez.Resilience.AspNetCore` *(provides Minimal API, HealthChecks, and `Microsoft.Extensions.Http` contracts)* |
+| `OpenTelemetry.Api` | `1.19.1` | `OpenTelemetry` |
+| `Microsoft.SourceLink.GitHub` | `10.0.401` | All production packages |
+
+> **CPM Entries for Tests & Benchmarks**: `Directory.Packages.props` also pins `Microsoft.Extensions.DependencyInjection` (`10.0.16`), `Microsoft.Extensions.Configuration` (`10.0.12`), `Microsoft.Extensions.Logging` (`10.0.11`), `Microsoft.Extensions.Http` (`10.0.12`), and `Microsoft.AspNetCore.Http.Abstractions` (`2.3.13`) for test/benchmark projects and legacy compatibility pinning without direct `src/` package references.
 
 ### Test & Benchmark Dependencies
 
 | Package | Pinned Version | Used By |
 |---|---|---|
-| `Microsoft.NET.Test.Sdk` | `18.9.0` | All test projects |
+| `Microsoft.NET.Test.Sdk` | `18.10.1` | All test projects |
 | `xunit` | `2.9.3` | All test projects |
 | `xunit.runner.visualstudio` | `4.0.0` | All test projects |
 | `AwesomeAssertions` | `9.6.0` | All test projects |
 | `NSubstitute` | `6.2.0` | Unit test projects |
-| `NetArchTest.Rules` | `1.3.2` | Architecture tests |
 | `coverlet.collector` | `10.0.1` | All test projects (coverage) |
 | `BenchmarkDotNet` | `0.15.8` | Benchmarks project |
 | `FsCheck.Xunit` | `3.0.0` | Property-based testing |

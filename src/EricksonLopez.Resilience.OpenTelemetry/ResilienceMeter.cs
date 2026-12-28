@@ -1,6 +1,7 @@
 // Copyright © Erickson Lopez. MIT License.
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
+using System.Text.RegularExpressions;
 using EricksonLopez.Resilience.Options;
 
 namespace EricksonLopez.Resilience.OpenTelemetry;
@@ -8,7 +9,7 @@ namespace EricksonLopez.Resilience.OpenTelemetry;
 /// <summary>
 /// Provides OpenTelemetry metrics instrumentation for the EricksonLopez resilience ecosystem.
 /// </summary>
-public static class ResilienceMeter
+public static partial class ResilienceMeter
 {
     /// <summary>
     /// Gets the name of the OpenTelemetry meter.
@@ -18,7 +19,7 @@ public static class ResilienceMeter
     /// <summary>
     /// Gets the version of the OpenTelemetry meter.
     /// </summary>
-    public const string MeterVersion = "2.0.0";
+    public const string MeterVersion = "3.0.0";
 
     private static readonly Meter _meter = new(MeterName, MeterVersion);
 
@@ -57,6 +58,14 @@ public static class ResilienceMeter
     private const string _tenantIdTagName = "resilience.tenant_id";
 
     private static volatile bool _includeTenantIdTag;
+    private static volatile bool _includeOperationNameTag = true;
+    private static volatile int _maxOperationNameLength = 64;
+
+    [GeneratedRegex(@"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    private static partial Regex GuidPattern();
+
+    [GeneratedRegex(@"(?<=[/=])\d+(?=[/?&#]|$)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 250)]
+    private static partial Regex NumericIdPattern();
 
     /// <summary>
     /// Gets or sets a value indicating whether tenant identifiers should be included in metric tags.
@@ -66,6 +75,59 @@ public static class ResilienceMeter
     {
         get => _includeTenantIdTag;
         set => _includeTenantIdTag = value;
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether operation names should be included in metric tags.
+    /// Defaults to <see langword="true"/>.
+    /// </summary>
+    public static bool IncludeOperationNameTag
+    {
+        get => _includeOperationNameTag;
+        set => _includeOperationNameTag = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the maximum length for operation name tags. Longer strings are truncated to prevent unbounded cardinality.
+    /// Defaults to 64 characters.
+    /// </summary>
+    public static int MaxOperationNameLength
+    {
+        get => _maxOperationNameLength;
+        set => _maxOperationNameLength = value > 0 ? value : 64;
+    }
+
+    /// <summary>
+    /// Normalizes an operation name or route template to bound cardinality by replacing GUIDs with {guid}, numeric IDs with {id},
+    /// stripping query strings, and truncating to <see cref="MaxOperationNameLength"/>.
+    /// </summary>
+    /// <param name="operationName">The operation name to normalize.</param>
+    /// <returns>The normalized, bounded operation name.</returns>
+    public static string NormalizeOperationName(string? operationName)
+    {
+        if (string.IsNullOrWhiteSpace(operationName))
+        {
+            return "unspecified";
+        }
+
+        var normalized = operationName.Trim();
+
+        var queryIndex = normalized.IndexOf('?');
+        if (queryIndex >= 0)
+        {
+            normalized = normalized.Substring(0, queryIndex);
+        }
+
+        normalized = GuidPattern().Replace(normalized, "{guid}");
+        normalized = NumericIdPattern().Replace(normalized, "{id}");
+
+        var maxLength = _maxOperationNameLength;
+        if (normalized.Length > maxLength)
+        {
+            normalized = normalized.Substring(0, maxLength);
+        }
+
+        return normalized;
     }
 
     /// <summary>
@@ -83,12 +145,23 @@ public static class ResilienceMeter
         bool isSuccess,
         string? tenantId = null)
     {
+        if (!_executionDuration.Enabled)
+        {
+            return;
+        }
+
+        var safePolicy = string.IsNullOrWhiteSpace(policyName) ? "unspecified" : policyName;
         var tags = new TagList
         {
-            { _policyTagName, policyName },
-            { _operationTagName, operationName },
-            { "resilience.status", isSuccess ? "success" : "failure" }
+            { _policyTagName, safePolicy }
         };
+
+        if (IncludeOperationNameTag)
+        {
+            tags.Add(_operationTagName, NormalizeOperationName(operationName));
+        }
+
+        tags.Add("resilience.status", isSuccess ? "success" : "failure");
 
         if (IncludeTenantIdTag && !string.IsNullOrEmpty(tenantId))
         {
@@ -111,12 +184,23 @@ public static class ResilienceMeter
         int attemptNumber,
         string? tenantId = null)
     {
+        if (!_retryAttempts.Enabled)
+        {
+            return;
+        }
+
+        var safePolicy = string.IsNullOrWhiteSpace(policyName) ? "unspecified" : policyName;
         var tags = new TagList
         {
-            { _policyTagName, policyName },
-            { _operationTagName, operationName },
-            { "resilience.attempt", attemptNumber }
+            { _policyTagName, safePolicy }
         };
+
+        if (IncludeOperationNameTag)
+        {
+            tags.Add(_operationTagName, NormalizeOperationName(operationName));
+        }
+
+        tags.Add("resilience.attempt", attemptNumber);
 
         if (IncludeTenantIdTag && !string.IsNullOrEmpty(tenantId))
         {
@@ -137,9 +221,15 @@ public static class ResilienceMeter
         CircuitBreakerState state,
         string? tenantId = null)
     {
+        if (!_circuitBreakerStateChanges.Enabled)
+        {
+            return;
+        }
+
+        var safePolicy = string.IsNullOrWhiteSpace(policyName) ? "unspecified" : policyName;
         var tags = new TagList
         {
-            { _policyTagName, policyName },
+            { _policyTagName, safePolicy },
             { "resilience.circuit.state", state.ToString() }
         };
 
@@ -162,11 +252,21 @@ public static class ResilienceMeter
         string operationName,
         string? tenantId = null)
     {
+        if (!_timeoutRejections.Enabled)
+        {
+            return;
+        }
+
+        var safePolicy = string.IsNullOrWhiteSpace(policyName) ? "unspecified" : policyName;
         var tags = new TagList
         {
-            { _policyTagName, policyName },
-            { _operationTagName, operationName }
+            { _policyTagName, safePolicy }
         };
+
+        if (IncludeOperationNameTag)
+        {
+            tags.Add(_operationTagName, NormalizeOperationName(operationName));
+        }
 
         if (IncludeTenantIdTag && !string.IsNullOrEmpty(tenantId))
         {
@@ -187,11 +287,21 @@ public static class ResilienceMeter
         string operationName,
         string? tenantId = null)
     {
+        if (!_rateLimiterRejections.Enabled)
+        {
+            return;
+        }
+
+        var safePolicy = string.IsNullOrWhiteSpace(policyName) ? "unspecified" : policyName;
         var tags = new TagList
         {
-            { _policyTagName, policyName },
-            { _operationTagName, operationName }
+            { _policyTagName, safePolicy }
         };
+
+        if (IncludeOperationNameTag)
+        {
+            tags.Add(_operationTagName, NormalizeOperationName(operationName));
+        }
 
         if (IncludeTenantIdTag && !string.IsNullOrEmpty(tenantId))
         {
@@ -212,11 +322,21 @@ public static class ResilienceMeter
         string operationName,
         string? tenantId = null)
     {
+        if (!_circuitBreakerRejections.Enabled)
+        {
+            return;
+        }
+
+        var safePolicy = string.IsNullOrWhiteSpace(policyName) ? "unspecified" : policyName;
         var tags = new TagList
         {
-            { _policyTagName, policyName },
-            { _operationTagName, operationName }
+            { _policyTagName, safePolicy }
         };
+
+        if (IncludeOperationNameTag)
+        {
+            tags.Add(_operationTagName, NormalizeOperationName(operationName));
+        }
 
         if (IncludeTenantIdTag && !string.IsNullOrEmpty(tenantId))
         {

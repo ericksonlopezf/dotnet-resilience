@@ -23,6 +23,11 @@ internal static class ResilienceStrategyValidator
         {
             throw new ResilienceConfigurationException("Retry MaxDelay cannot be less than base Delay.");
         }
+
+        if (!Enum.IsDefined(options.BackoffType))
+        {
+            throw new ResilienceConfigurationException($"Retry BackoffType '{options.BackoffType}' is not a defined BackoffType value.");
+        }
     }
 
     public static void ValidateCircuitBreakerOptions(CircuitBreakerStrategyOptions options)
@@ -42,9 +47,9 @@ internal static class ResilienceStrategyValidator
             throw new ResilienceConfigurationException("CircuitBreaker SamplingDuration must be greater than TimeSpan.Zero.");
         }
 
-        if (options.BreakDuration < TimeSpan.FromMilliseconds(500))
+        if (options.BreakDuration < TimeSpan.FromMilliseconds(10))
         {
-            throw new ResilienceConfigurationException("CircuitBreaker BreakDuration must be greater than or equal to 500 milliseconds.");
+            throw new ResilienceConfigurationException("CircuitBreaker BreakDuration must be greater than or equal to 10 milliseconds.");
         }
     }
 
@@ -70,10 +75,28 @@ internal static class ResilienceStrategyValidator
                 throw new ResilienceConfigurationException("RateLimiter QueueLimit cannot be negative.");
             }
 
-            if (options.Window <= TimeSpan.Zero)
+            if (options.LimiterType != RateLimiterType.Concurrency && options.Window <= TimeSpan.Zero)
             {
                 throw new ResilienceConfigurationException("RateLimiter Window must be greater than TimeSpan.Zero.");
             }
+
+            if (options.LimiterType == RateLimiterType.Concurrency && options.Window < TimeSpan.Zero)
+            {
+                throw new ResilienceConfigurationException("RateLimiter Window cannot be negative.");
+            }
+
+            if (!Enum.IsDefined(options.LimiterType))
+            {
+                throw new ResilienceConfigurationException($"RateLimiter LimiterType '{options.LimiterType}' is not a defined RateLimiterType value.");
+            }
+        }
+    }
+
+    public static void ValidateFallbackOptions<TResult>(FallbackStrategyOptions<TResult> options)
+    {
+        if (options.FallbackAction == null)
+        {
+            throw new ResilienceConfigurationException("FallbackStrategyOptions must specify a valid FallbackAction delegate.");
         }
     }
 

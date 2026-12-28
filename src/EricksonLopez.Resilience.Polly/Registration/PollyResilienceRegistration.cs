@@ -1,5 +1,6 @@
 // Copyright © Erickson Lopez. MIT License.
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 using EricksonLopez.Resilience.Builder;
 using EricksonLopez.Resilience.Polly.Builders;
 
@@ -10,10 +11,10 @@ namespace EricksonLopez.Resilience.Polly.Registration;
 /// </summary>
 public static class PollyResilienceRegistration
 {
-    private static bool _initialized;
-    private static readonly object _syncLock = new();
+    private static volatile bool _initialized;
+    private static readonly Lock _syncLock = new();
 
-    internal static object SyncLock => _syncLock;
+    internal static Lock SyncLock => _syncLock;
 
     /// <summary>
     /// Initializes and configures Polly as the default resilience execution adapter for the ecosystem.
@@ -33,8 +34,17 @@ public static class PollyResilienceRegistration
             }
 
             ResiliencePipelineBuilder.SetPipelineFactory(PollyPipelineBuilderTranslator.TranslateAndBuild);
+            ResiliencePipelineBuilder.SetTypedPipelineCompiler(PollyTypedPipelineCompiler.Instance);
             _initialized = true;
         }
+    }
+
+    private sealed class PollyTypedPipelineCompiler : ITypedPipelineCompiler
+    {
+        public static readonly PollyTypedPipelineCompiler Instance = new();
+
+        public IResiliencePipeline<TResult> Compile<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(ResiliencePipelineBuilder<TResult> builder) =>
+            PollyPipelineBuilderTranslator.TranslateAndBuild(builder);
     }
 
     /// <summary>

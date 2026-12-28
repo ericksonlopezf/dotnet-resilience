@@ -16,6 +16,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using EricksonLopez.Resilience.AspNetCore.Extensions;
 using EricksonLopez.Resilience.DependencyInjection;
+using EricksonLopez.Resilience.Extensions;
 using EricksonLopez.Resilience.Options;
 using Microsoft.Extensions.DependencyInjection;
 

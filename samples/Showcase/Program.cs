@@ -1,110 +1,52 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Diagnostics;
+using System.Linq;
+using System.Text;
 using System.Threading.Tasks;
 using EricksonLopez.Resilience.Showcase.Cookbook;
 using EricksonLopez.Resilience.Showcase.Levels;
 
 namespace EricksonLopez.Resilience.Showcase;
 
-/// <summary>
-/// Provides the main entry point and runner for the official executable showcase and architectural reference application.
-/// </summary>
 public static class Program
 {
     private const string Separator = "================================================================================";
 
-    /// <summary>
-    /// Executes the showcase console application using the specified command-line arguments.
-    /// </summary>
-    /// <param name="args">The command-line arguments specifying the level or recipe mode to execute.</param>
-    /// <returns>A task representing the asynchronous operation that yields the process exit code.</returns>
+    private static readonly ILevel[] Levels =
+    [
+        new Level0Conceptual(),
+        new Level1QuickStart(),
+        new Level2Configuration(),
+        new Level3RealUseCases(),
+        new Level4AdvancedIntegration(),
+        new Level5Processing(),
+        new Level6ErrorHandling(),
+        new Level7Scalability(),
+        new Level8Customization(),
+        new Level9Extensions(),
+        new Level10EnterpriseArchitecture(),
+        new Level11ComprehensiveCoverage()
+    ];
+
     public static async Task<int> Main(string[] args)
     {
-        Console.OutputEncoding = System.Text.Encoding.UTF8;
-        Console.WriteLine(Separator);
-        Console.WriteLine("  ERICKSONLOPEZ.RESILIENCE — OFFICIAL SHOWCASE & REFERENCE IMPLEMENTATION");
-        Console.WriteLine(Separator);
-
-        var mode = args.Length > 0 ? args[0].ToLowerInvariant() : "all";
+        Console.OutputEncoding = Encoding.UTF8;
+        var orderedLevels = Levels.OrderBy(static level => level.LevelNumber).ToArray();
 
         try
         {
-            switch (mode)
+            if (args.Length > 0)
             {
-                case "0" or "level0":
-                    await Level0Conceptual.RunAsync();
-                    break;
-
-                case "1" or "level1":
-                    await Level1QuickStart.RunAsync();
-                    break;
-
-                case "2" or "level2":
-                    await Level2Configuration.RunAsync();
-                    break;
-
-                case "3" or "level3":
-                    await Level3RealUseCases.RunAsync();
-                    break;
-
-                case "4" or "level4":
-                    await Level4AdvancedIntegration.RunAsync();
-                    break;
-
-                case "5" or "level5":
-                    await Level5Processing.RunAsync();
-                    break;
-
-                case "6" or "level6":
-                    await Level6ErrorHandling.RunAsync();
-                    break;
-
-                case "7" or "level7":
-                    await Level7Scalability.RunAsync();
-                    break;
-
-                case "8" or "level8":
-                    await Level8Customization.RunAsync();
-                    break;
-
-                case "9" or "level9":
-                    await Level9Extensions.RunAsync();
-                    break;
-
-                case "10" or "level10":
-                    await Level10EnterpriseArchitecture.RunAsync();
-                    break;
-
-                case "11" or "level11":
-                    await Level11ComprehensiveCoverage.RunAsync();
-                    break;
-
-                case "cookbook":
-                    await CookbookRecipes.RunAllAsync();
-                    break;
-
-                default:
-                    Console.WriteLine("\n[EXECUTING ALL PROGRESSIVE LEVELS AND COOKBOOK RECIPES]\n");
-                    await Level0Conceptual.RunAsync();
-                    await Level1QuickStart.RunAsync();
-                    await Level2Configuration.RunAsync();
-                    await Level3RealUseCases.RunAsync();
-                    await Level4AdvancedIntegration.RunAsync();
-                    await Level5Processing.RunAsync();
-                    await Level6ErrorHandling.RunAsync();
-                    await Level7Scalability.RunAsync();
-                    await Level8Customization.RunAsync();
-                    await Level9Extensions.RunAsync();
-                    await Level10EnterpriseArchitecture.RunAsync();
-                    await Level11ComprehensiveCoverage.RunAsync();
-                    await CookbookRecipes.RunAllAsync();
-                    break;
+                return await ExecuteCommandLineAsync(args[0], orderedLevels).ConfigureAwait(false);
             }
 
-            Console.WriteLine(Separator);
-            Console.WriteLine(" [✓] SHOWCASE COMPLETED SUCCESSFULLY — 100% OF APIS AND LEVELS VERIFIED");
-            Console.WriteLine(Separator);
-            return 0;
+            if (Console.IsInputRedirected)
+            {
+                return await RunAllAsync(orderedLevels).ConfigureAwait(false);
+            }
+
+            return await RunInteractiveMenuAsync(orderedLevels).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -114,5 +56,148 @@ public static class Program
             Console.ResetColor();
             return 1;
         }
+    }
+
+    private static async Task<int> ExecuteCommandLineAsync(string rawArg, ILevel[] orderedLevels)
+    {
+        var mode = rawArg.Trim().ToLowerInvariant();
+        if (mode is "--all" or "-a" or "all")
+        {
+            return await RunAllAsync(orderedLevels).ConfigureAwait(false);
+        }
+
+        if (mode is "cookbook")
+        {
+            PrintBanner();
+            await CookbookRecipes.RunAllAsync().ConfigureAwait(false);
+            PrintSuccessFooter();
+            return 0;
+        }
+
+        var normalized = mode.StartsWith("level", StringComparison.Ordinal)
+            ? mode.Substring("level".Length)
+            : mode;
+
+        if (int.TryParse(normalized, out var levelNumber))
+        {
+            var match = orderedLevels.FirstOrDefault(level => level.LevelNumber == levelNumber);
+            if (match is not null)
+            {
+                PrintBanner();
+                await RunSingleLevelAsync(match).ConfigureAwait(false);
+                PrintSuccessFooter();
+                return 0;
+            }
+        }
+
+        Console.Error.WriteLine($"Unknown showcase mode '{rawArg}'. Use --all, -a, cookbook, or a level number 0..11.");
+        return 1;
+    }
+
+    private static async Task<int> RunAllAsync(ILevel[] orderedLevels)
+    {
+        PrintBanner();
+        Console.WriteLine("\n[EXECUTING ALL PROGRESSIVE LEVELS (00-11) AND COOKBOOK RECIPES]\n");
+
+        var totalStopwatch = Stopwatch.StartNew();
+        foreach (var level in orderedLevels)
+        {
+            await RunSingleLevelAsync(level).ConfigureAwait(false);
+        }
+
+        var cookbookStopwatch = Stopwatch.StartNew();
+        await CookbookRecipes.RunAllAsync().ConfigureAwait(false);
+        cookbookStopwatch.Stop();
+        Console.WriteLine($"[TIMING] Cookbook Recipes completed in {cookbookStopwatch.Elapsed.TotalMilliseconds:F2}ms.\n");
+
+        totalStopwatch.Stop();
+        Console.WriteLine($"[TOTAL DURATION] {totalStopwatch.Elapsed.TotalMilliseconds:F2}ms across {orderedLevels.Length} levels + Cookbook.");
+        PrintSuccessFooter();
+        return 0;
+    }
+
+    private static async Task RunSingleLevelAsync(ILevel level)
+    {
+        var sw = Stopwatch.StartNew();
+        await level.RunAsync().ConfigureAwait(false);
+        sw.Stop();
+        Console.WriteLine($"[TIMING] Level {level.LevelNumber:00} ({level.Title}) completed in {sw.Elapsed.TotalMilliseconds:F2}ms.\n");
+    }
+
+    private static async Task<int> RunInteractiveMenuAsync(ILevel[] orderedLevels)
+    {
+        while (true)
+        {
+            if (!Console.IsOutputRedirected)
+            {
+                Console.Clear();
+            }
+
+            PrintBanner();
+            Console.WriteLine("Select a progressive level to execute:");
+            foreach (var level in orderedLevels)
+            {
+                Console.WriteLine($"  [{level.LevelNumber,2}] {level.Title}");
+            }
+
+            Console.WriteLine("  [ C] Execute All Cookbook Recipes");
+            Console.WriteLine("  [ A] Execute All Levels + Cookbook");
+            Console.WriteLine("  [ Q] Quit");
+            Console.Write("\nSelection: ");
+
+            var input = Console.ReadLine();
+            if (input is null)
+            {
+                return await RunAllAsync(orderedLevels).ConfigureAwait(false);
+            }
+
+            var choice = input.Trim().ToLowerInvariant();
+            if (choice is "q" or "quit" or "exit")
+            {
+                return 0;
+            }
+
+            if (choice is "a" or "all")
+            {
+                await RunAllAsync(orderedLevels).ConfigureAwait(false);
+            }
+            else if (choice is "c" or "cookbook")
+            {
+                await CookbookRecipes.RunAllAsync().ConfigureAwait(false);
+            }
+            else if (int.TryParse(choice, out var selectedLevel))
+            {
+                var level = orderedLevels.FirstOrDefault(l => l.LevelNumber == selectedLevel);
+                if (level is not null)
+                {
+                    await RunSingleLevelAsync(level).ConfigureAwait(false);
+                }
+                else
+                {
+                    Console.WriteLine($"Level {selectedLevel} not found.");
+                }
+            }
+            else
+            {
+                Console.WriteLine("Invalid selection.");
+            }
+
+            Console.WriteLine("Press Enter to continue...");
+            _ = Console.ReadLine();
+        }
+    }
+
+    private static void PrintBanner()
+    {
+        Console.WriteLine(Separator);
+        Console.WriteLine("  ERICKSONLOPEZ.RESILIENCE — OFFICIAL SHOWCASE & REFERENCE IMPLEMENTATION");
+        Console.WriteLine(Separator);
+    }
+
+    private static void PrintSuccessFooter()
+    {
+        Console.WriteLine(Separator);
+        Console.WriteLine(" [✓] SHOWCASE COMPLETED SUCCESSFULLY — 100% OF APIS AND LEVELS VERIFIED");
+        Console.WriteLine(Separator);
     }
 }

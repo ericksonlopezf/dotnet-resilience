@@ -49,7 +49,7 @@ public sealed class OutboxResilienceIntegrationTests
     }
 
     [Fact]
-    public async Task ResilientOrderCreation_PersistsAggregateAndOutboxAtomicallyAcrossRetries()
+    public async Task ResilientOrderCreation_OnTransientFailure_PersistsAggregateAndOutboxAtomicallyAcrossRetries()
     {
         // Arrange
         var builder = new ResiliencePipelineBuilder("outbox-order-policy");

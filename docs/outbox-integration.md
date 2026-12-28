@@ -15,32 +15,32 @@ When retrying operations with resilience:
 sequenceDiagram
     autonumber
     participant Client
-    participant Resilience as Resilience Retry Scope
-    participant Service as Order Application Service
-    participant Tx as Atomic DB Transaction
-    participant DB as PostgreSQL Database
+    participant Resilience as "Resilience Retry Scope"
+    participant Service as "Order Application Service"
+    participant Tx as "Atomic DB Transaction"
+    participant DB as "PostgreSQL Database"
 
-    Client->>Resilience: Submit Order
-    Resilience->>Service: Execute Attempt 1
-    Service->>Tx: Begin Transaction
-    Service->>Tx: Insert Order Aggregate
-    Service->>Tx: Insert OutboxMessage (OrderCreatedDomainEvent)
-    Tx->>DB: Commit
-    DB-->>Tx: Deadlock / Transient Lock Timeout
-    Tx-->>Service: Rollback Transaction (Nothing Persisted)
-    Service-->>Resilience: IOException / DbException
+    Client->>Resilience: "Submit Order"
+    Resilience->>Service: "Execute Attempt 1"
+    Service->>Tx: "Begin Transaction"
+    Service->>Tx: "Insert Order Aggregate"
+    Service->>Tx: "Insert OutboxMessage (OrderCreatedDomainEvent)"
+    Tx->>DB: "Commit"
+    DB-->>Tx: "Deadlock / Transient Lock Timeout"
+    Tx-->>Service: "Rollback Transaction (Nothing Persisted)"
+    Service-->>Resilience: "IOException / DbException"
 
-    Note over Resilience: Exponential Jitter Delay
+    Note over Resilience: "Exponential Jitter Delay"
 
-    Resilience->>Service: Execute Attempt 2
-    Service->>Tx: Begin FRESH Transaction
-    Service->>Tx: Insert Order Aggregate
-    Service->>Tx: Insert OutboxMessage (OrderCreatedDomainEvent)
-    Tx->>DB: Commit
-    DB-->>Tx: Success!
-    Tx-->>Service: Transaction Committed
-    Service-->>Resilience: Result.Success
-    Resilience-->>Client: Result.Success
+    Resilience->>Service: "Execute Attempt 2"
+    Service->>Tx: "Begin FRESH Transaction"
+    Service->>Tx: "Insert Order Aggregate"
+    Service->>Tx: "Insert OutboxMessage (OrderCreatedDomainEvent)"
+    Tx->>DB: "Commit"
+    DB-->>Tx: "Success!"
+    Tx-->>Service: "Transaction Committed"
+    Service-->>Resilience: "Result.Success"
+    Resilience-->>Client: "Result.Success"
 ```
 
 ---

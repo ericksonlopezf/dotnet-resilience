@@ -33,8 +33,8 @@ public sealed class ResiliencePolicyRegistry
     /// </summary>
     /// <param name="policy">The policy instance to register.</param>
     /// <returns>The policy registry instance for chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="policy"/> is <see langword="null"/></exception>
-    /// <exception cref="ArgumentException">The name of <paramref name="policy"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="policy"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The name of <paramref name="policy"/> is <see langword="null"/> or whitespace.</exception>
     public ResiliencePolicyRegistry Register(IResiliencePolicy policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
@@ -50,7 +50,7 @@ public sealed class ResiliencePolicyRegistry
     /// <param name="policyName">The name of the policy.</param>
     /// <param name="policy">When this method returns, contains the policy if found; otherwise, <see langword="null"/>.</param>
     /// <returns><see langword="true"/> if the policy exists; otherwise, <see langword="false"/>.</returns>
-    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
     public bool TryGetPolicy(string policyName, [NotNullWhen(true)] out IResiliencePolicy? policy)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policyName);

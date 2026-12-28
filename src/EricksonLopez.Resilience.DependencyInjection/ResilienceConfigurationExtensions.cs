@@ -12,15 +12,18 @@ namespace EricksonLopez.Resilience.DependencyInjection;
 /// </summary>
 public static class ResilienceConfigurationExtensions
 {
+    private const double _maxSafeTimeSpanSeconds = 9_000_000_000d;
+    private const double _maxSafeTimeSpanMilliseconds = 9_000_000_000_000d;
+
     /// <summary>
     /// Configures a named resilience policy by reading its strategy settings from the specified <see cref="IConfigurationSection"/>.
     /// </summary>
     /// <param name="services">The service collection.</param>
     /// <param name="policyName">The unique policy name.</param>
-    /// <param name="section">The configuration section containing resilience parameters (e.g. Retry, CircuitBreaker, Timeout, RateLimiter).</param>
+    /// <param name="section">The configuration section containing resilience parameters (e.g. RateLimiter, Timeout, Retry, CircuitBreaker).</param>
     /// <returns>The service collection for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="section"/> is <see langword="null"/></exception>
-    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="section"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
     public static IServiceCollection AddResiliencePolicyFromConfiguration(
         this IServiceCollection services,
         string policyName,
@@ -30,28 +33,28 @@ public static class ResilienceConfigurationExtensions
 
         return services.AddResiliencePolicy(policyName, builder =>
         {
+            var rateLimiterSection = section.GetSection("RateLimiter");
+            if (rateLimiterSection.Exists())
+            {
+                builder.AddRateLimiter(BindRateLimiterOptions(rateLimiterSection));
+            }
+
             var timeoutSection = section.GetSection("Timeout");
             if (timeoutSection.Exists())
             {
-                builder.AddTimeout(timeoutSection.BindTimeoutOptions());
+                builder.AddTimeout(BindTimeoutOptions(timeoutSection));
             }
 
             var retrySection = section.GetSection("Retry");
             if (retrySection.Exists())
             {
-                builder.AddRetry(retrySection.BindRetryOptions());
+                builder.AddRetry(BindRetryOptions(retrySection));
             }
 
             var cbSection = section.GetSection("CircuitBreaker");
             if (cbSection.Exists())
             {
-                builder.AddCircuitBreaker(cbSection.BindCircuitBreakerOptions());
-            }
-
-            var rateSection = section.GetSection("RateLimiter");
-            if (rateSection.Exists())
-            {
-                builder.AddRateLimiter(rateSection.BindRateLimiterOptions());
+                builder.AddCircuitBreaker(BindCircuitBreakerOptions(cbSection));
             }
         });
     }
@@ -61,7 +64,7 @@ public static class ResilienceConfigurationExtensions
     /// </summary>
     /// <param name="section">The configuration section.</param>
     /// <returns>A populated <see cref="RetryStrategyOptions"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="section"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="section"/> is <see langword="null"/>.</exception>
     public static RetryStrategyOptions BindRetryOptions(this IConfigurationSection section)
     {
         ArgumentNullException.ThrowIfNull(section);
@@ -73,40 +76,37 @@ public static class ResilienceConfigurationExtensions
             options.MaxRetryAttempts = maxAttempts;
         }
 
-        if (TimeSpan.TryParse(section["Delay"], CultureInfo.InvariantCulture, out var delay))
+        if (TryParseFormattedTimeSpan(section["Delay"], out var delay))
         {
             options.Delay = delay;
         }
-        else if (double.TryParse(section["DelaySeconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var delaySec))
+        else if (TryParseSeconds(section["DelaySeconds"], out var delayFromSec))
         {
-            options.Delay = TimeSpan.FromSeconds(delaySec);
+            options.Delay = delayFromSec;
         }
-        else if (double.TryParse(section["DelayMilliseconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var delayMs))
+        else if (TryParseMilliseconds(section["DelayMilliseconds"], out var delayFromMs))
         {
-            options.Delay = TimeSpan.FromMilliseconds(delayMs);
+            options.Delay = delayFromMs;
         }
 
-        if (TimeSpan.TryParse(section["MaxDelay"], CultureInfo.InvariantCulture, out var maxDelay))
+        if (TryParseFormattedTimeSpan(section["MaxDelay"], out var maxDelay))
         {
             options.MaxDelay = maxDelay;
         }
-        else if (double.TryParse(section["MaxDelaySeconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var maxDelaySec))
+        else if (TryParseSeconds(section["MaxDelaySeconds"], out var maxDelayFromSec))
         {
-            options.MaxDelay = TimeSpan.FromSeconds(maxDelaySec);
+            options.MaxDelay = maxDelayFromSec;
         }
 
-        var backoffTypeValue = section["BackoffType"];
-        if (!string.IsNullOrWhiteSpace(backoffTypeValue) &&
-            Enum.TryParse<BackoffType>(backoffTypeValue.Trim(), ignoreCase: true, out var parsedBackoff))
+        var backoffValue = section["BackoffType"];
+        if (!string.IsNullOrWhiteSpace(backoffValue) &&
+            Enum.TryParse<BackoffType>(backoffValue.AsSpan().Trim(), ignoreCase: true, out var parsedBackoff) &&
+            Enum.IsDefined(parsedBackoff))
         {
             options.BackoffType = parsedBackoff;
         }
 
-        if (!string.IsNullOrWhiteSpace(section["Name"]))
-        {
-            options.Name = section["Name"];
-        }
-
+        BindCommonOptions(section, options);
         return options;
     }
 
@@ -115,14 +115,16 @@ public static class ResilienceConfigurationExtensions
     /// </summary>
     /// <param name="section">The configuration section.</param>
     /// <returns>A populated <see cref="CircuitBreakerStrategyOptions"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="section"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="section"/> is <see langword="null"/>.</exception>
     public static CircuitBreakerStrategyOptions BindCircuitBreakerOptions(this IConfigurationSection section)
     {
         ArgumentNullException.ThrowIfNull(section);
 
         var options = new CircuitBreakerStrategyOptions();
 
-        if (double.TryParse(section["FailureRatio"], NumberStyles.Float, CultureInfo.InvariantCulture, out var failureRatio))
+        if (double.TryParse(section["FailureRatio"], NumberStyles.Float, CultureInfo.InvariantCulture, out var failureRatio) &&
+            !double.IsNaN(failureRatio) &&
+            !double.IsInfinity(failureRatio))
         {
             options.FailureRatio = failureRatio;
         }
@@ -132,29 +134,25 @@ public static class ResilienceConfigurationExtensions
             options.MinimumThroughput = minThroughput;
         }
 
-        if (TimeSpan.TryParse(section["SamplingDuration"], CultureInfo.InvariantCulture, out var samplingDuration))
+        if (TryParseFormattedTimeSpan(section["SamplingDuration"], out var sampling))
         {
-            options.SamplingDuration = samplingDuration;
+            options.SamplingDuration = sampling;
         }
-        else if (double.TryParse(section["SamplingDurationSeconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var samplingSec))
+        else if (TryParseSeconds(section["SamplingDurationSeconds"], out var samplingFromSec))
         {
-            options.SamplingDuration = TimeSpan.FromSeconds(samplingSec);
+            options.SamplingDuration = samplingFromSec;
         }
 
-        if (TimeSpan.TryParse(section["BreakDuration"], CultureInfo.InvariantCulture, out var breakDuration))
+        if (TryParseFormattedTimeSpan(section["BreakDuration"], out var breakDuration))
         {
             options.BreakDuration = breakDuration;
         }
-        else if (double.TryParse(section["BreakDurationSeconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var breakSec))
+        else if (TryParseSeconds(section["BreakDurationSeconds"], out var breakFromSec))
         {
-            options.BreakDuration = TimeSpan.FromSeconds(breakSec);
+            options.BreakDuration = breakFromSec;
         }
 
-        if (!string.IsNullOrWhiteSpace(section["Name"]))
-        {
-            options.Name = section["Name"];
-        }
-
+        BindCommonOptions(section, options);
         return options;
     }
 
@@ -163,31 +161,27 @@ public static class ResilienceConfigurationExtensions
     /// </summary>
     /// <param name="section">The configuration section.</param>
     /// <returns>A populated <see cref="TimeoutStrategyOptions"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="section"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="section"/> is <see langword="null"/>.</exception>
     public static TimeoutStrategyOptions BindTimeoutOptions(this IConfigurationSection section)
     {
         ArgumentNullException.ThrowIfNull(section);
 
         var options = new TimeoutStrategyOptions();
 
-        if (TimeSpan.TryParse(section["Timeout"], CultureInfo.InvariantCulture, out var timeout))
+        if (TryParseFormattedTimeSpan(section["Timeout"], out var timeout))
         {
             options.Timeout = timeout;
         }
-        else if (double.TryParse(section["TimeoutSeconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var timeoutSec))
+        else if (TryParseSeconds(section["TimeoutSeconds"], out var timeoutFromSec))
         {
-            options.Timeout = TimeSpan.FromSeconds(timeoutSec);
+            options.Timeout = timeoutFromSec;
         }
-        else if (double.TryParse(section["TimeoutMilliseconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var timeoutMs))
+        else if (TryParseMilliseconds(section["TimeoutMilliseconds"], out var timeoutFromMs))
         {
-            options.Timeout = TimeSpan.FromMilliseconds(timeoutMs);
-        }
-
-        if (!string.IsNullOrWhiteSpace(section["Name"]))
-        {
-            options.Name = section["Name"];
+            options.Timeout = timeoutFromMs;
         }
 
+        BindCommonOptions(section, options);
         return options;
     }
 
@@ -196,7 +190,7 @@ public static class ResilienceConfigurationExtensions
     /// </summary>
     /// <param name="section">The configuration section.</param>
     /// <returns>A populated <see cref="RateLimiterStrategyOptions"/> instance.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="section"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="section"/> is <see langword="null"/>.</exception>
     public static RateLimiterStrategyOptions BindRateLimiterOptions(this IConfigurationSection section)
     {
         ArgumentNullException.ThrowIfNull(section);
@@ -213,27 +207,83 @@ public static class ResilienceConfigurationExtensions
             options.QueueLimit = queueLimit;
         }
 
-        if (TimeSpan.TryParse(section["Window"], CultureInfo.InvariantCulture, out var window))
+        if (TryParseFormattedTimeSpan(section["Window"], out var window))
         {
             options.Window = window;
         }
-        else if (double.TryParse(section["WindowSeconds"], NumberStyles.Float, CultureInfo.InvariantCulture, out var windowSec))
+        else if (TryParseSeconds(section["WindowSeconds"], out var windowFromSec))
         {
-            options.Window = TimeSpan.FromSeconds(windowSec);
+            options.Window = windowFromSec;
         }
 
         var limiterTypeValue = section["LimiterType"];
         if (!string.IsNullOrWhiteSpace(limiterTypeValue) &&
-            Enum.TryParse<RateLimiterType>(limiterTypeValue.Trim(), ignoreCase: true, out var parsedLimiter))
+            Enum.TryParse<RateLimiterType>(limiterTypeValue.AsSpan().Trim(), ignoreCase: true, out var parsedLimiter) &&
+            Enum.IsDefined(parsedLimiter))
         {
             options.LimiterType = parsedLimiter;
         }
 
+        BindCommonOptions(section, options);
+        return options;
+    }
+
+    private static void BindCommonOptions(IConfigurationSection section, ResilienceStrategyOptions options)
+    {
         if (!string.IsNullOrWhiteSpace(section["Name"]))
         {
             options.Name = section["Name"];
         }
 
-        return options;
+        if (int.TryParse(section["Order"], NumberStyles.Integer, CultureInfo.InvariantCulture, out var order))
+        {
+            options.Order = order;
+        }
+    }
+
+    private static bool TryParseFormattedTimeSpan(string? rawValue, out TimeSpan result)
+    {
+        if (!string.IsNullOrWhiteSpace(rawValue))
+        {
+            var trimmed = rawValue.AsSpan().Trim();
+            // Require explicit ':' time separator so bare integers ("30") are not misinterpreted as 30 days.
+            if (trimmed.Contains(':') && TimeSpan.TryParse(trimmed, CultureInfo.InvariantCulture, out result))
+            {
+                return true;
+            }
+        }
+
+        result = default;
+        return false;
+    }
+
+    private static bool TryParseSeconds(string? rawValue, out TimeSpan result)
+    {
+        if (double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) &&
+            !double.IsNaN(seconds) &&
+            !double.IsInfinity(seconds) &&
+            Math.Abs(seconds) <= _maxSafeTimeSpanSeconds)
+        {
+            result = TimeSpan.FromSeconds(seconds);
+            return true;
+        }
+
+        result = default;
+        return false;
+    }
+
+    private static bool TryParseMilliseconds(string? rawValue, out TimeSpan result)
+    {
+        if (double.TryParse(rawValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) &&
+            !double.IsNaN(milliseconds) &&
+            !double.IsInfinity(milliseconds) &&
+            Math.Abs(milliseconds) <= _maxSafeTimeSpanMilliseconds)
+        {
+            result = TimeSpan.FromMilliseconds(milliseconds);
+            return true;
+        }
+
+        result = default;
+        return false;
     }
 }

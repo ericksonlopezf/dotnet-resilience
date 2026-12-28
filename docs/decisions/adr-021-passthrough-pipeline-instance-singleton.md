@@ -18,11 +18,12 @@ Add a static `Instance` singleton property to `PassthroughResiliencePipeline` (u
 public static PassthroughResiliencePipeline Instance { get; } = new("passthrough");
 ```
 
-For `PassthroughResiliencePipeline<TResult>` (generic), a universal static `Instance` is not practical because each `TResult` would require a separate singleton. Consumers should construct named instances directly:
+For `PassthroughResiliencePipeline<TResult>` (generic), a universal static `Instance` property on the generic class was superseded in practice by a static generic factory helper on the non-generic class — `PassthroughResiliencePipeline.For<TResult>()` — alongside explicit named construction:
 
 ```csharp
 // For typed pipelines in unit tests:
-IResiliencePipeline<Result<T>> pipeline = new PassthroughResiliencePipeline<Result<T>>("test");
+IResiliencePipeline<Result<T>> pipeline = PassthroughResiliencePipeline.For<Result<T>>();
+IResiliencePipeline<Result<T>> namedPipeline = new PassthroughResiliencePipeline<Result<T>>("test");
 ```
 
 This decision is documented in the XML `<remarks>` of the typed constructor, referencing the untyped `Instance` for the common case.

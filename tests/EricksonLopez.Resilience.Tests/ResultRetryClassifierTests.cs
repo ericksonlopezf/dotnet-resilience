@@ -14,6 +14,7 @@ using Xunit;
 
 namespace EricksonLopez.Resilience.Tests;
 
+[Collection("CoreStaticStateTests")]
 public sealed class ResultRetryClassifierTests
 {
     private readonly ResultRetryClassifier _classifier = ResultRetryClassifier.Instance;
@@ -331,24 +332,48 @@ public sealed class ResultRetryClassifierTests
     }
 }
 
-public class SqlException : Exception
+public class SqlException : System.Data.Common.DbException
 {
-    public int Number { get; set; }
+    private int _number;
+    public int Number
+    {
+        get => _number;
+        set
+        {
+            _number = value;
+            HResult = value;
+        }
+    }
+
+    public override bool IsTransient => Number is 1205 or 3960 or 10053 or 10054 or 10060 or 40613 or 40197 or 40501;
 }
 
-public class NpgsqlException : Exception
+public class NpgsqlException : System.Data.Common.DbException
 {
-    public string? SqlState { get; set; }
+    public new string? SqlState { get; set; }
+    public override bool IsTransient => SqlState is "40P01" or "40001" or "08000" or "08003" or "08006" or "57P01";
 }
 
-public class PostgresException : Exception
+public class PostgresException : System.Data.Common.DbException
 {
-    public string? SqlState { get; set; }
+    public new string? SqlState { get; set; }
+    public override bool IsTransient => SqlState is "40P01" or "40001" or "08000" or "08003" or "08006" or "57P01";
 }
 
-public class MySqlException : Exception
+public class MySqlException : System.Data.Common.DbException
 {
-    public int Number { get; set; }
+    private int _number;
+    public int Number
+    {
+        get => _number;
+        set
+        {
+            _number = value;
+            HResult = value;
+        }
+    }
+
+    public override bool IsTransient => Number is 1213 or 1205;
 }
 
 public class TimeoutRejectedException : Exception

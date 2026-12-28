@@ -10,7 +10,7 @@ namespace EricksonLopez.Resilience.DependencyInjection.Tests;
 public sealed class NamedPolicyRegistrationTests
 {
     [Fact]
-    public void Constructor_InitializesPropertiesCorrectly()
+    public void Constructor_WithValidArgs_InitializesPropertiesCorrectly()
     {
         // Arrange
         var executed = false;

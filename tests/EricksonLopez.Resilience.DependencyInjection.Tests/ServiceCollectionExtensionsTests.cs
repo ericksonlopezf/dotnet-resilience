@@ -3,9 +3,11 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using AwesomeAssertions;
+using EricksonLopez.Resilience.Builder;
 using EricksonLopez.Resilience.Classification;
 using EricksonLopez.Resilience.DependencyInjection;
 using EricksonLopez.Resilience.Exceptions;
+using EricksonLopez.Resilience.Options;
 using EricksonLopez.Resilience.Policies;
 using EricksonLopez.Resilience.Polly.Adapters;
 using EricksonLopez.Resilience.Registry;
@@ -88,7 +90,7 @@ public sealed class ServiceCollectionExtensionsTests
     }
 
     [Fact]
-    public void AddEricksonLopezResilience_RegistersCoreServicesAndExecutor()
+    public void AddEricksonLopezResilience_WhenCalled_RegistersCoreServicesAndExecutor()
     {
         // Arrange
         var services = new ServiceCollection();
@@ -388,4 +390,193 @@ public sealed class ServiceCollectionExtensionsTests
         };
         await slowAct.Should().ThrowAsync<ResilienceTimeoutException>();
     }
+
+    #region AddResiliencePipeline<TResult> Tests
+
+    [Fact]
+    public void AddResiliencePipeline_NullServices_ThrowsArgumentNullException()
+    {
+        IServiceCollection? services = null;
+        Action act = () => services!.AddResiliencePipeline<string>("test-policy", _ => { });
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void AddResiliencePipeline_NullOrWhitespacePolicyName_ThrowsArgumentException(string? policyName)
+    {
+        var services = new ServiceCollection();
+        Action act = () => services.AddResiliencePipeline<string>(policyName!, _ => { });
+        act.Should().Throw<ArgumentException>();
+    }
+
+    [Fact]
+    public void AddResiliencePipeline_NullConfigure_ThrowsArgumentNullException()
+    {
+        var services = new ServiceCollection();
+        Action<ResiliencePipelineBuilder<string>>? configure = null;
+        Action act = () => services.AddResiliencePipeline<string>("test-policy", configure!);
+        act.Should().Throw<ArgumentNullException>();
+    }
+
+    [Fact]
+    public async Task AddResiliencePipeline_RegistersTypedPipeline_ResolvesFromRegistry()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        // Act
+        services.AddResiliencePipeline<string>("typed-greeting", builder =>
+        {
+            builder.AddFallback(new FallbackStrategyOptions<string>
+            {
+                FallbackAction = _ => ValueTask.FromResult("fallback-greeting"),
+                ShouldHandleException = _ => true
+            });
+        });
+
+        // Assert
+        using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<IResiliencePipelineRegistry>();
+
+        registry.TryGetPipeline<string>("typed-greeting", out var pipeline).Should().BeTrue();
+        pipeline.Should().NotBeNull();
+
+        // Direct container resolution
+        var resolvedDirect = provider.GetRequiredService<IResiliencePipeline<string>>();
+        resolvedDirect.Should().NotBeNull();
+
+        // Keyed container resolution
+        var resolvedKeyed = provider.GetRequiredKeyedService<IResiliencePipeline<string>>("typed-greeting");
+        resolvedKeyed.Should().NotBeNull();
+
+        var result = await pipeline!.ExecuteAsync(_ => ValueTask.FromResult("hello"));
+        result.Should().Be("hello");
+
+        var fallbackResult = await pipeline.ExecuteAsync(_ => throw new InvalidOperationException("Failed"));
+        fallbackResult.Should().Be("fallback-greeting");
+    }
+
+    [Fact]
+    public void AddResiliencePipeline_WithServiceProviderAction_ResolvesDependencies()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddSingleton("prefix-value");
+        string? capturedPrefix = null;
+
+        // Act
+        services.AddResiliencePipeline<int>("typed-calc", (builder, sp) =>
+        {
+            capturedPrefix = sp.GetRequiredService<string>();
+            builder.AddTimeout(new TimeoutStrategyOptions { Timeout = TimeSpan.FromSeconds(5) });
+        });
+
+        using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<IResiliencePipelineRegistry>();
+
+        registry.TryGetPipeline<int>("typed-calc", out var pipeline).Should().BeTrue();
+        pipeline.Should().NotBeNull();
+        capturedPrefix.Should().Be("prefix-value");
+    }
+
+    [Fact]
+    public void ResilienceOptions_AddPipeline_CompilesAndRegistersInRegistry()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+
+        // Act
+        services.AddEricksonLopezResilience(opt =>
+        {
+            opt.AddPipeline<string>("options-typed-pipeline", builder =>
+            {
+                builder.AddTimeout(new TimeoutStrategyOptions { Timeout = TimeSpan.FromSeconds(1) });
+            });
+        });
+
+        // Assert
+        using var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<IResiliencePipelineRegistry>();
+
+        registry.TryGetPipeline<string>("options-typed-pipeline", out var pipeline).Should().BeTrue();
+        pipeline.Should().NotBeNull();
+    }
+
+    #endregion
+
+    #region Container Disposal Lifecycle Tests
+
+    [Fact]
+    public void ContainerDisposal_DisposesRegistryAndPipelines_RateLimitersCleanedUp()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddResiliencePolicy("disposable-policy", builder =>
+        {
+            builder.AddRateLimiter(new RateLimiterStrategyOptions
+            {
+                LimiterType = RateLimiterType.FixedWindow,
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1)
+            });
+        });
+
+        services.AddResiliencePipeline<string>("disposable-typed-policy", builder =>
+        {
+            builder.AddRateLimiter(new RateLimiterStrategyOptions
+            {
+                LimiterType = RateLimiterType.TokenBucket,
+                PermitLimit = 5,
+                QueueLimit = 0
+            });
+        });
+
+        var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<IResiliencePipelineRegistry>();
+        var pipeline = registry.GetPipeline("disposable-policy");
+        registry.TryGetPipeline<string>("disposable-typed-policy", out var typedPipeline);
+
+        pipeline.Should().NotBeNull();
+        typedPipeline.Should().NotBeNull();
+
+        // Act: Dispose container
+        provider.Dispose();
+
+        // Assert: Cascading disposal occurred without errors
+        Action actDisposeAgain = () => provider.Dispose();
+        actDisposeAgain.Should().NotThrow();
+    }
+
+    [Fact]
+    public async Task ContainerAsyncDisposal_WhenDisposed_DisposesRegistryAndPipelinesAsync()
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddResiliencePolicy("async-disposable-policy", builder =>
+        {
+            builder.AddRateLimiter(new RateLimiterStrategyOptions
+            {
+                LimiterType = RateLimiterType.SlidingWindow,
+                PermitLimit = 20,
+                Window = TimeSpan.FromSeconds(30)
+            });
+        });
+
+        var provider = services.BuildServiceProvider();
+        var registry = provider.GetRequiredService<IResiliencePipelineRegistry>();
+        var pipeline = registry.GetPipeline("async-disposable-policy");
+        pipeline.Should().NotBeNull();
+
+        // Act: Async dispose container
+        await provider.DisposeAsync();
+
+        // Assert: Subsequent async disposal is idempotent
+        Func<Task> actAgain = async () => await provider.DisposeAsync();
+        await actAgain.Should().NotThrowAsync();
+    }
+
+    #endregion
 }

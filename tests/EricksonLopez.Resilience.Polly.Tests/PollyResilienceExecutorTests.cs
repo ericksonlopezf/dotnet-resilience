@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwesomeAssertions;
 using EricksonLopez.Resilience.Exceptions;
+using EricksonLopez.Resilience.OpenTelemetry.Extensions;
 using EricksonLopez.Resilience.Options;
 using EricksonLopez.Resilience.Polly.Adapters;
 using EricksonLopez.Resilience.Polly.Builders;
@@ -468,7 +469,7 @@ public sealed class PollyResilienceExecutorTests
     }
 
     [Fact]
-    public async Task ExecuteAsync_RecordsResilienceMeterMetricsOnSuccessAndFailure()
+    public async Task ExecuteAsync_WhenExecuted_RecordsResilienceMeterMetricsOnSuccessAndFailure()
     {
         var measurements = new List<(string Instrument, object Value, KeyValuePair<string, object?>[] Tags)>();
         using var meterListener = new MeterListener();
@@ -490,7 +491,7 @@ public sealed class PollyResilienceExecutorTests
         meterListener.Start();
 
         var builder = new EcoBuilder("metric-policy");
-        builder.AddTimeout(new TimeoutStrategyOptions { Timeout = TimeSpan.FromMilliseconds(20) });
+        builder.AddTimeout(new TimeoutStrategyOptions { Timeout = TimeSpan.FromMilliseconds(20) }.WithTelemetry());
         var pipeline = PollyPipelineBuilderTranslator.TranslateAndBuild(builder);
         var registry = new ResiliencePipelineRegistry();
         registry.Register("metric-policy", pipeline);
@@ -593,9 +594,9 @@ public sealed class PollyResilienceExecutorTests
             => throw _exceptionToThrow;
     }
 
-    private sealed class FakeNonValidatingRegistry : IResiliencePipelineRegistry
+    private sealed class FakeNonValidatingRegistry : IResiliencePipelineRegistry, IDisposable
     {
-        private readonly IResiliencePipeline _dummy = new PollyResiliencePipeline("dummy", new global::Polly.ResiliencePipelineBuilder().Build());
+        private readonly PollyResiliencePipeline _dummy = new PollyResiliencePipeline("dummy", new global::Polly.ResiliencePipelineBuilder().Build());
         private readonly List<object> _registered = new();
 
         public void Register(string policyName, IResiliencePipeline pipeline) { _registered.Add(pipeline); }
@@ -604,6 +605,7 @@ public sealed class PollyResilienceExecutorTests
         public IResiliencePipeline<TResult> GetPipeline<TResult>(string policyName) => throw new NotImplementedException();
         public bool TryGetPipeline(string policyName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IResiliencePipeline? pipeline) { pipeline = _dummy; return true; }
         public bool TryGetPipeline<TResult>(string policyName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IResiliencePipeline<TResult>? pipeline) { pipeline = null; return false; }
+        public void Dispose() => _dummy.Dispose();
     }
 
     [Fact]

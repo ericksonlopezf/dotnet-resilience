@@ -11,8 +11,8 @@ assignees: ''
 
 ## Affected Package(s)
 - **Package**: `EricksonLopez.Resilience.*`
-- **Version**: `1.0.0`
-- **Target Framework**: `.NET 8.0` / `.NET 9.0` / `.NET 10.0`
+- **Version**: `3.0.0`
+- **Target Framework**: `.NET 10.0` (`net10.0`)
 
 ## Steps to Reproduce
 1. Configure resilience policy: `...`

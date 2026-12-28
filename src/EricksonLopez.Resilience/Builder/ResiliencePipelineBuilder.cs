@@ -11,13 +11,14 @@ namespace EricksonLopez.Resilience.Builder;
 public sealed class ResiliencePipelineBuilder : IResiliencePipelineBuilder
 {
     private static volatile Func<IResiliencePipelineBuilder, IResiliencePipeline>? _pipelineFactory;
+    private static volatile ITypedPipelineCompiler? _typedPipelineCompiler;
     private readonly List<ResilienceStrategyOptions> _strategies = new();
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ResiliencePipelineBuilder"/> class.
     /// </summary>
     /// <param name="name">The unique logical name of the pipeline.</param>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or whitespace.</exception>
     public ResiliencePipelineBuilder(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
@@ -34,7 +35,7 @@ public sealed class ResiliencePipelineBuilder : IResiliencePipelineBuilder
     /// Registers the global pipeline factory used to compile resilience builders into executable pipelines.
     /// </summary>
     /// <param name="factory">The pipeline compilation factory delegate.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="factory"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="factory"/> is <see langword="null"/>.</exception>
     public static void SetPipelineFactory(Func<IResiliencePipelineBuilder, IResiliencePipeline> factory)
     {
         _pipelineFactory = factory ?? throw new ArgumentNullException(nameof(factory));
@@ -45,23 +46,41 @@ public sealed class ResiliencePipelineBuilder : IResiliencePipelineBuilder
     /// </summary>
     /// <typeparam name="TResult">The result type of the pipeline.</typeparam>
     /// <param name="factory">The typed pipeline compilation factory delegate.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="factory"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="factory"/> is <see langword="null"/>.</exception>
     public static void SetTypedPipelineFactory<TResult>(Func<ResiliencePipelineBuilder<TResult>, IResiliencePipeline<TResult>> factory)
     {
         TypedFactoryHolder<TResult>.Factory = factory ?? throw new ArgumentNullException(nameof(factory));
     }
 
+    /// <summary>
+    /// Registers the global typed pipeline compiler used to compile any <see cref="ResiliencePipelineBuilder{TResult}"/>.
+    /// </summary>
+    /// <param name="compiler">The typed pipeline compiler instance.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="compiler"/> is <see langword="null"/>.</exception>
+    public static void SetTypedPipelineCompiler(ITypedPipelineCompiler compiler)
+    {
+        _typedPipelineCompiler = compiler ?? throw new ArgumentNullException(nameof(compiler));
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2091", Justification = "Polly v8 typed pipeline translation does not reflect over TResult members.")]
     internal static IResiliencePipeline<TResult> CompileTyped<TResult>(ResiliencePipelineBuilder<TResult> builder)
     {
-        if (TypedFactoryHolder<TResult>.Factory != null)
+        var typedFactory = TypedFactoryHolder<TResult>.Factory;
+        if (typedFactory != null)
         {
-            return TypedFactoryHolder<TResult>.Factory(builder);
+            return typedFactory(builder);
+        }
+
+        var compiler = _typedPipelineCompiler;
+        if (compiler != null)
+        {
+            return compiler.Compile(builder);
         }
 
         throw new InvalidOperationException(
             $"Cannot compile typed resilience pipeline '{builder.Name}' for result type '{typeof(TResult).FullName}'. " +
             $"No typed pipeline compilation factory has been registered. Ensure that EricksonLopez.Resilience.Polly is referenced and initialized via " +
-            $"PollyResilienceRegistration.RegisterTypedPipeline<{typeof(TResult).Name}>() or dependency injection services.AddResiliencePipeline<{typeof(TResult).Name}>().");
+            $"PollyResilienceRegistration.RegisterTypedPipeline<{typeof(TResult).Name}>() or ResiliencePipelineBuilder.SetTypedPipelineFactory<{typeof(TResult).Name}>(...).");
     }
 
     private static class TypedFactoryHolder<TResult>
@@ -170,12 +189,13 @@ public sealed class ResiliencePipelineBuilder : IResiliencePipelineBuilder
     }
 
     /// <inheritdoc/>
-    /// <exception cref="InvalidOperationException">No pipeline compilation factory has been registered</exception>
+    /// <exception cref="InvalidOperationException">No pipeline compilation factory has been registered.</exception>
     public IResiliencePipeline Build()
     {
-        if (_pipelineFactory != null)
+        var factory = _pipelineFactory;
+        if (factory != null)
         {
-            return _pipelineFactory(this);
+            return factory(this);
         }
 
         throw new InvalidOperationException(

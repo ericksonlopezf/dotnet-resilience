@@ -18,26 +18,34 @@ public sealed class RetryStrategyOptions : ResilienceStrategyOptions
 
     /// <summary>
     /// Gets or sets the maximum number of retry attempts allowed before failing the execution.
-    /// Default is 3 attempts.
     /// </summary>
+    /// <value>
+    /// A non-negative integer specifying the retry attempt limit. The default value is <c>3</c>.
+    /// </value>
     public int MaxRetryAttempts { get; set; } = 3;
 
     /// <summary>
     /// Gets or sets the base delay between retry attempts.
-    /// Default is 2 seconds.
     /// </summary>
+    /// <value>
+    /// A non-negative <see cref="TimeSpan"/> specifying the base delay interval. The default value is <c>2</c> seconds.
+    /// </value>
     public TimeSpan Delay { get; set; } = TimeSpan.FromSeconds(2);
 
     /// <summary>
     /// Gets or sets the backoff algorithm used to compute delay between consecutive retry attempts.
-    /// Default is <see cref="BackoffType.ExponentialWithJitter"/>.
     /// </summary>
+    /// <value>
+    /// A defined <see cref="BackoffType"/> enumeration value. The default value is <see cref="BackoffType.ExponentialWithJitter"/>.
+    /// </value>
     public BackoffType BackoffType { get; set; } = BackoffType.ExponentialWithJitter;
 
     /// <summary>
     /// Gets or sets the maximum allowed delay cap when backoff increases.
-    /// If <see langword="null"/>, no upper limit is enforced.
     /// </summary>
+    /// <value>
+    /// An optional <see cref="TimeSpan"/> greater than or equal to <see cref="Delay"/>, or <see langword="null"/> to enforce no upper limit. The default value is <see langword="null"/>.
+    /// </value>
     public TimeSpan? MaxDelay { get; set; }
 
     /// <summary>

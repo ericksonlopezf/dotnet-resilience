@@ -1,4 +1,4 @@
-{
+﻿{
   "stryker-config": {
     "ignore-methods": [
       "ConfigureAwait",
@@ -27,6 +27,7 @@
       "low": 98
     },
     "coverage-analysis": "all",
+    "target-framework": "net10.0",
     "concurrency": 2
   }
 }

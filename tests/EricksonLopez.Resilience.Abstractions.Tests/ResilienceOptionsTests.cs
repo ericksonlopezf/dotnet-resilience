@@ -28,7 +28,7 @@ public sealed class ResilienceOptionsTests
     }
 
     [Fact]
-    public void RetryStrategyOptions_CanSetCustomValuesAndCallbacks()
+    public void RetryStrategyOptions_WhenConfigured_CanSetCustomValuesAndCallbacks()
     {
         // Arrange
         Func<Exception, bool> exPredicate = ex => ex is InvalidOperationException;
@@ -82,7 +82,7 @@ public sealed class ResilienceOptionsTests
     }
 
     [Fact]
-    public void CircuitBreakerStrategyOptions_CanSetCustomValuesAndCallbacks()
+    public void CircuitBreakerStrategyOptions_WhenConfigured_CanSetCustomValuesAndCallbacks()
     {
         // Arrange
         Func<Exception, bool> exPred = _ => true;
@@ -135,7 +135,7 @@ public sealed class ResilienceOptionsTests
     }
 
     [Fact]
-    public void TimeoutStrategyOptions_CanSetCustomValuesAndCallbacks()
+    public void TimeoutStrategyOptions_WhenConfigured_CanSetCustomValuesAndCallbacks()
     {
         // Arrange
         Func<TimeoutContext, ValueTask> onTimeout = _ => ValueTask.CompletedTask;
@@ -174,7 +174,7 @@ public sealed class ResilienceOptionsTests
     }
 
     [Fact]
-    public void RateLimiterStrategyOptions_CanSetCustomValuesAndCallbacks()
+    public void RateLimiterStrategyOptions_WhenConfigured_CanSetCustomValuesAndCallbacks()
     {
         // Arrange
         Func<RateLimiterContext, ValueTask> onRejected = _ => ValueTask.CompletedTask;
@@ -217,7 +217,7 @@ public sealed class ResilienceOptionsTests
     }
 
     [Fact]
-    public void HedgingStrategyOptions_CanSetCustomValues()
+    public void HedgingStrategyOptions_WhenConfigured_CanSetCustomValues()
     {
         // Arrange
         Func<Exception, bool> exPred = _ => true;
@@ -261,7 +261,7 @@ public sealed class ResilienceOptionsTests
     }
 
     [Fact]
-    public void HedgingStrategyOptionsT_CanSetCustomValuesAndCallbacks()
+    public void HedgingStrategyOptionsT_WhenConfigured_CanSetCustomValuesAndCallbacks()
     {
         // Arrange
         Func<Exception, bool> exPred = _ => false;
@@ -309,7 +309,7 @@ public sealed class ResilienceOptionsTests
     }
 
     [Fact]
-    public void FallbackStrategyOptionsT_CanSetCustomValuesAndCallbacks()
+    public void FallbackStrategyOptionsT_WhenConfigured_CanSetCustomValuesAndCallbacks()
     {
         // Arrange
         Func<FallbackContext, ValueTask<int>> fallbackAction = _ => ValueTask.FromResult(-1);
@@ -338,7 +338,7 @@ public sealed class ResilienceOptionsTests
     }
 
     [Fact]
-    public void Enums_HaveExpectedUnderlyingValues()
+    public void Enums_WhenInspected_HaveExpectedUnderlyingValues()
     {
         ((byte)BackoffType.Constant).Should().Be(0);
         ((byte)BackoffType.Linear).Should().Be(1);

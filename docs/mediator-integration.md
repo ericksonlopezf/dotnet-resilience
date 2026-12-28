@@ -33,6 +33,7 @@ Register the resilience pipeline behavior in your ServiceCollection:
 
 ```csharp
 using EricksonLopez.Resilience.DependencyInjection;
+using EricksonLopez.Resilience.Extensions;
 using EricksonLopez.Resilience.Mediator.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -59,24 +60,24 @@ services.AddResiliencePipelineBehavior();
 sequenceDiagram
     autonumber
     actor Caller
-    participant Mediator as IMediator
-    participant ResilienceBehavior as ResiliencePipelineBehavior
-    participant Executor as IResilienceExecutor
-    participant Handler as Query / Command Handler
+    participant Mediator as "IMediator"
+    participant ResilienceBehavior as "ResiliencePipelineBehavior"
+    participant Executor as "IResilienceExecutor"
+    participant Handler as "Query / Command Handler"
 
-    Caller->>Mediator: Send(GetUserSummaryQuery)
-    Mediator->>ResilienceBehavior: Handle(request, next)
-    ResilienceBehavior->>Executor: ExecuteAsync("user-query-policy", next.InvokeAsync)
+    Caller->>Mediator: "Send(GetUserSummaryQuery)"
+    Mediator->>ResilienceBehavior: "Handle(request, next)"
+    ResilienceBehavior->>Executor: "ExecuteAsync(user-query-policy, next.InvokeAsync)"
     loop Up to MaxRetries
-        Executor->>Handler: Handle(request, ct)
+        Executor->>Handler: "Handle(request, ct)"
         alt Transient Failure
-            Handler-->>Executor: Result.Failure(Transient) / Exception
-            Executor->>Executor: Delay (Jitter Backoff)
+            Handler-->>Executor: "Result.Failure(Transient) / Exception"
+            Executor->>Executor: "Delay (Jitter Backoff)"
         else Success
-            Handler-->>Executor: Result.Success(UserSummaryDto)
+            Handler-->>Executor: "Result.Success(UserSummaryDto)"
         end
     end
-    Executor-->>ResilienceBehavior: Result.Success(UserSummaryDto)
-    ResilienceBehavior-->>Mediator: Pass Result
-    Mediator-->>Caller: Result.Success(UserSummaryDto)
+    Executor-->>ResilienceBehavior: "Result.Success(UserSummaryDto)"
+    ResilienceBehavior-->>Mediator: "Pass Result"
+    Mediator-->>Caller: "Result.Success(UserSummaryDto)"
 ```

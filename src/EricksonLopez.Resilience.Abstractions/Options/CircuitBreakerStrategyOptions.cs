@@ -17,27 +17,35 @@ public sealed class CircuitBreakerStrategyOptions : ResilienceStrategyOptions
     }
 
     /// <summary>
-    /// Gets or sets the failure ratio (between 0.0 and 1.0) that causes the circuit to open.
-    /// Default is 0.5 (50% failure rate).
+    /// Gets or sets the failure ratio threshold that causes the circuit to open.
     /// </summary>
+    /// <value>
+    /// A dimensionless ratio greater than <c>0.0</c> and less than or equal to <c>1.0</c> (must be finite). The default value is <c>0.5</c>.
+    /// </value>
     public double FailureRatio { get; set; } = 0.5;
 
     /// <summary>
     /// Gets or sets the minimum number of execution attempts within the sampling duration required before the failure ratio is evaluated.
-    /// Default is 20 throughput executions.
     /// </summary>
+    /// <value>
+    /// A positive integer specifying the minimum execution count. The default value is <c>20</c>.
+    /// </value>
     public int MinimumThroughput { get; set; } = 20;
 
     /// <summary>
     /// Gets or sets the duration of the rolling sampling window over which failure statistics are measured.
-    /// Default is 30 seconds.
     /// </summary>
+    /// <value>
+    /// A <see cref="TimeSpan"/> strictly greater than <see cref="TimeSpan.Zero"/>. The default value is <c>30</c> seconds.
+    /// </value>
     public TimeSpan SamplingDuration { get; set; } = TimeSpan.FromSeconds(30);
 
     /// <summary>
-    /// Gets or sets the duration the circuit remains open before transitioning to half-open state.
-    /// Default is 10 seconds.
+    /// Gets or sets the duration the circuit remains open before transitioning to the half-open state.
     /// </summary>
+    /// <value>
+    /// A <see cref="TimeSpan"/> of at least <c>10</c> milliseconds. The default value is <c>10</c> seconds.
+    /// </value>
     public TimeSpan BreakDuration { get; set; } = TimeSpan.FromSeconds(10);
 
     /// <summary>

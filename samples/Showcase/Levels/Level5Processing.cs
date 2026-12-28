@@ -10,17 +10,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides processing demonstrations illustrating background worker execution, quota and concurrency limits, cancellation, and multi-tenant isolation.
-/// </summary>
-public static class Level5Processing
+public sealed class Level5Processing : ILevel
 {
     private const string WorkerPolicyName = "background-worker-policy";
 
-    /// <summary>
-    /// Executes the background processing resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 5;
+
+    public string Title => "Processing: Concurrency, Background Workers & Multi-Tenancy";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
+
     public static async ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");

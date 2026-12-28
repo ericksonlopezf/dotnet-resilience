@@ -59,7 +59,7 @@ public sealed class PollyResilienceExecutor : IResilienceExecutor
     /// </summary>
     /// <param name="registry">The resilience pipeline registry used to resolve pipelines by name.</param>
     /// <param name="logger">An optional structured logger instance.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="registry"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="registry"/> is <see langword="null"/>.</exception>
     public PollyResilienceExecutor(
         IResiliencePipelineRegistry registry,
         ILogger<PollyResilienceExecutor>? logger = null)
@@ -79,7 +79,8 @@ public sealed class PollyResilienceExecutor : IResilienceExecutor
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(context);
 
-        var pipeline = _registry.GetPipeline(policyName);
+        var hasTyped = _registry.TryGetPipeline<TResult>(policyName, out var typedPipeline);
+        var pipeline = hasTyped ? null : _registry.GetPipeline(policyName);
         var startTime = Stopwatch.GetTimestamp();
         using var activity = ResilienceActivitySource.StartExecutionActivity(
             context.PolicyName,
@@ -90,7 +91,9 @@ public sealed class PollyResilienceExecutor : IResilienceExecutor
         try
         {
             LogStart(context);
-            var result = await pipeline.ExecuteAsync(operation, context, cancellationToken).ConfigureAwait(false);
+            var result = hasTyped
+                ? await typedPipeline!.ExecuteAsync(operation, context, cancellationToken).ConfigureAwait(false)
+                : await pipeline!.ExecuteAsync(operation, context, cancellationToken).ConfigureAwait(false);
             RecordSuccess(context, startTime);
             return result;
         }
@@ -190,6 +193,11 @@ public sealed class PollyResilienceExecutor : IResilienceExecutor
 
     private void RecordFailure(ResilienceContext context, Exception ex, long startTime, Activity? activity)
     {
+        if (ex.InnerException is { } inner && ex.GetType().Name == "ResponseStartedAbortException")
+        {
+            ex = inner;
+        }
+
         var elapsedMs = Stopwatch.GetElapsedTime(startTime).TotalMilliseconds;
 
         ResilienceMeter.RecordExecution(
@@ -207,11 +215,7 @@ public sealed class PollyResilienceExecutor : IResilienceExecutor
 
     private static void RecordExceptionTelemetry(Exception ex, ResilienceContext context)
     {
-        if (ex is ResilienceTimeoutException)
-        {
-            ResilienceMeter.RecordTimeout(context.PolicyName, context.OperationName, context.TenantId);
-        }
-        else if (ex is RateLimitRejectedException)
+        if (ex is RateLimitRejectedException)
         {
             ResilienceMeter.RecordRateLimitRejection(context.PolicyName, context.OperationName, context.TenantId);
         }

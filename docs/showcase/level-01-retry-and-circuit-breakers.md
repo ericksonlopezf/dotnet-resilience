@@ -1,7 +1,7 @@
 # Level 01: Quick Start & Resilient Execution Pipelines
 
 ## 1. Initial Dependency Injection Setup
-`EricksonLopez.Resilience` integrates seamlessly with Microsoft Dependency Injection, abstracting underlying execution engines:
+`EricksonLopez.Resilience` integrates directly with Microsoft Dependency Injection, abstracting underlying execution engines:
 
 ```csharp
 using System;

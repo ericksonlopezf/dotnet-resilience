@@ -13,7 +13,7 @@ public sealed class HedgingContext
     /// </summary>
     /// <param name="resilienceContext">The active execution context.</param>
     /// <param name="attemptNumber">The 1-based attempt number of the hedged execution.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="resilienceContext"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="resilienceContext"/> is <see langword="null"/>.</exception>
     public HedgingContext(ResilienceContext resilienceContext, int attemptNumber)
     {
         ResilienceContext = resilienceContext ?? throw new ArgumentNullException(nameof(resilienceContext));

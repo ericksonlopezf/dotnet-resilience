@@ -3,11 +3,12 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 
-function loadThresholds(configPath = 'stryker-config.json') {
+function loadThresholds(configPath = 'stryker-core-config.json') {
   let thresholds = { high: 100, low: 98, break: 95 };
   try {
-    if (fs.existsSync(configPath)) {
-      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    const resolvedPath = fs.existsSync(configPath) ? configPath : 'stryker-core-config.json';
+    if (fs.existsSync(resolvedPath)) {
+      const config = JSON.parse(fs.readFileSync(resolvedPath, 'utf8'));
       const t = config['stryker-config']?.thresholds || config.thresholds || {};
       thresholds = { high: t.high ?? 100, low: t.low ?? 98, break: t.break ?? 95 };
     }
@@ -116,7 +117,12 @@ async function main() {
 
   // 2. Check GitHub Commit Statuses
   const statuses = await fetchCommitStatuses(targetSha);
-  const mainGateStatus = statuses.find(s => s.context === 'quality-gate/mutation-testing');
+  const mainGateStatus = statuses.find(
+    s => s.context === 'mutation-testing/stryker' ||
+         s.context === 'quality-gate/mutation-testing' ||
+         s.context === 'stryker/mutation-score' ||
+         s.context === 'stryker/mutation-gate'
+  );
 
   let passed = false;
   let score = null;

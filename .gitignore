@@ -19,6 +19,7 @@ publish/
 # =============================================================================
 # Allow official repository strong name keys
 !EricksonLopez.snk
+!EricksonLopez.public.snk
 !public.snk
 *.pfx
 *.p12

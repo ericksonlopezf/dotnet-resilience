@@ -20,11 +20,25 @@ public sealed class PassthroughResiliencePipeline : IResiliencePipeline
     public static PassthroughResiliencePipeline Instance { get; } = new("passthrough");
 
     /// <summary>
+    /// Gets a shared cached <see cref="PassthroughResiliencePipeline{TResult}"/> instance for <typeparamref name="TResult"/> with name <c>"passthrough"</c>.
+    /// </summary>
+    /// <typeparam name="TResult">The result type of the typed pipeline.</typeparam>
+    /// <returns>A cached zero-overhead typed passthrough pipeline.</returns>
+    public static PassthroughResiliencePipeline<TResult> For<TResult>() => TypedHolder<TResult>.Instance;
+
+    private static class TypedHolder<TResult>
+    {
+        internal static readonly PassthroughResiliencePipeline<TResult> Instance = new("passthrough");
+    }
+
+    /// <summary>
     /// Initializes a new instance of the <see cref="PassthroughResiliencePipeline"/> class.
     /// </summary>
     /// <param name="name">The name of the pipeline.</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or whitespace.</exception>
     public PassthroughResiliencePipeline(string name)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
     }
 
@@ -42,12 +56,19 @@ public sealed class PassthroughResiliencePipeline : IResiliencePipeline
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(context);
 
-        var token = cancellationToken != default ? cancellationToken : context.CancellationToken;
-        token.ThrowIfCancellationRequested();
-        var effectiveContext = cancellationToken != default && cancellationToken != context.CancellationToken
-            ? context.WithCancellationToken(cancellationToken)
-            : context;
-        return operation(effectiveContext);
+        context.CancellationToken.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var effectiveContext = ResolveEffectiveContext(context, cancellationToken);
+        var scope = ResilienceExecutionContextScope.SetCurrentToken(effectiveContext.CancellationToken);
+        try
+        {
+            return operation(effectiveContext);
+        }
+        finally
+        {
+            scope.Dispose();
+        }
     }
 
     /// <inheritdoc/>
@@ -57,7 +78,16 @@ public sealed class PassthroughResiliencePipeline : IResiliencePipeline
     {
         ArgumentNullException.ThrowIfNull(operation);
         cancellationToken.ThrowIfCancellationRequested();
-        return operation(cancellationToken);
+
+        var scope = ResilienceExecutionContextScope.SetCurrentToken(cancellationToken);
+        try
+        {
+            return operation(cancellationToken);
+        }
+        finally
+        {
+            scope.Dispose();
+        }
     }
 
     /// <inheritdoc/>
@@ -69,12 +99,19 @@ public sealed class PassthroughResiliencePipeline : IResiliencePipeline
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(context);
 
-        var token = cancellationToken != default ? cancellationToken : context.CancellationToken;
-        token.ThrowIfCancellationRequested();
-        var effectiveContext = cancellationToken != default && cancellationToken != context.CancellationToken
-            ? context.WithCancellationToken(cancellationToken)
-            : context;
-        return operation(effectiveContext);
+        context.CancellationToken.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var effectiveContext = ResolveEffectiveContext(context, cancellationToken);
+        var scope = ResilienceExecutionContextScope.SetCurrentToken(effectiveContext.CancellationToken);
+        try
+        {
+            return operation(effectiveContext);
+        }
+        finally
+        {
+            scope.Dispose();
+        }
     }
 
     /// <inheritdoc/>
@@ -84,6 +121,27 @@ public sealed class PassthroughResiliencePipeline : IResiliencePipeline
     {
         ArgumentNullException.ThrowIfNull(operation);
         cancellationToken.ThrowIfCancellationRequested();
-        return operation(cancellationToken);
+
+        var scope = ResilienceExecutionContextScope.SetCurrentToken(cancellationToken);
+        try
+        {
+            return operation(cancellationToken);
+        }
+        finally
+        {
+            scope.Dispose();
+        }
+    }
+
+    internal static ResilienceContext ResolveEffectiveContext(
+        ResilienceContext context,
+        CancellationToken cancellationToken)
+    {
+        if (cancellationToken == default || cancellationToken == context.CancellationToken)
+        {
+            return context;
+        }
+
+        return context.WithCancellationToken(cancellationToken);
     }
 }

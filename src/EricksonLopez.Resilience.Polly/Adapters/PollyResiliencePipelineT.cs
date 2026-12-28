@@ -1,5 +1,7 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using global::Polly.CircuitBreaker;
@@ -15,28 +17,44 @@ namespace EricksonLopez.Resilience.Polly.Adapters;
 public sealed class PollyResiliencePipeline<TResult> : IResiliencePipeline<TResult>
 {
     private readonly global::Polly.ResiliencePipeline<TResult> _pipeline;
+    private readonly IReadOnlyList<IDisposable>? _disposables;
+    private int _disposed;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="PollyResiliencePipeline{TResult}"/> class.
     /// </summary>
     /// <param name="name">The unique name of the pipeline.</param>
     /// <param name="pipeline">The compiled Polly typed resilience pipeline.</param>
-    /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or whitespace</exception>
-    /// <exception cref="ArgumentNullException"><paramref name="pipeline"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pipeline"/> is <see langword="null"/>.</exception>
     public PollyResiliencePipeline(string name, global::Polly.ResiliencePipeline<TResult> pipeline)
+        : this(name, pipeline, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="PollyResiliencePipeline{TResult}"/> class with tracked disposables.
+    /// </summary>
+    /// <param name="name">The unique name of the pipeline.</param>
+    /// <param name="pipeline">The compiled Polly typed resilience pipeline.</param>
+    /// <param name="disposables">The collection of underlying disposable resources managed by this pipeline.</param>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or whitespace.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="pipeline"/> is <see langword="null"/>.</exception>
+    public PollyResiliencePipeline(string name, global::Polly.ResiliencePipeline<TResult> pipeline, IReadOnlyList<IDisposable>? disposables)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
         _pipeline = pipeline ?? throw new ArgumentNullException(nameof(pipeline));
+        _disposables = disposables;
     }
 
     /// <summary>
-    /// Gets the unique logical name of the resilience pipeline.
+    /// Gets the name of the pipeline.
     /// </summary>
     public string Name { get; }
 
     /// <inheritdoc/>
-    public async ValueTask<TResult> ExecuteAsync(
+    public ValueTask<TResult> ExecuteAsync(
         Func<ResilienceContext, ValueTask<TResult>> operation,
         ResilienceContext context,
         CancellationToken cancellationToken = default)
@@ -44,53 +62,67 @@ public sealed class PollyResiliencePipeline<TResult> : IResiliencePipeline<TResu
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(context);
 
-        var effectiveToken = cancellationToken != default ? cancellationToken : context.CancellationToken;
-        var initialContext = new ResilienceContext(
-            context.PolicyName,
-            context.OperationName,
-            context.CorrelationId,
-            context.TenantId,
-            effectiveToken)
-        {
-            AttemptNumber = context.AttemptNumber
-        };
-        context.CopyPropertiesTo(initialContext);
-
-        var pollyContext = PollyContextAdapter.ToPollyContext(initialContext);
+        CancellationTokenSource? linkedCts = null;
+        global::Polly.ResilienceContext? pollyContext = null;
         try
         {
-            return await _pipeline.ExecuteAsync(
-                async (pCtx, state) =>
-                {
-                    var ecoCtx = PollyContextAdapter.GetEcosystemContext(pCtx) ?? initialContext;
-                    var executionContext = new ResilienceContext(
-                        context.PolicyName,
-                        context.OperationName,
-                        context.CorrelationId,
-                        context.TenantId,
-                        pCtx.CancellationToken)
-                    {
-                        AttemptNumber = ecoCtx.AttemptNumber
-                    };
-                    ecoCtx.CopyPropertiesTo(executionContext);
+            var effectiveContext = PollyResiliencePipeline.ResolveEffectiveContext(context, cancellationToken, out linkedCts);
+            effectiveContext.CancellationToken.ThrowIfCancellationRequested();
 
-                    var result = await state(executionContext).ConfigureAwait(false);
+            pollyContext = PollyContextAdapter.ToPollyContext(effectiveContext);
+            var state = new ExecutionState(effectiveContext, operation);
+            var valueTask = _pipeline.ExecuteOutcomeAsync(s_callback, pollyContext, state);
 
-                    executionContext.CopyPropertiesTo(ecoCtx);
-                    executionContext.CopyPropertiesTo(context);
-                    context.AttemptNumber = executionContext.AttemptNumber;
-                    return result;
-                },
-                pollyContext,
-                operation).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is TimeoutRejectedException or IsolatedCircuitException or BrokenCircuitException or RateLimiterRejectedException)
-        {
-            throw PollyExceptionTranslator.Translate(ex, context.PolicyName);
+            if (!valueTask.IsCompletedSuccessfully)
+            {
+                var slowContext = pollyContext;
+                var slowCts = linkedCts;
+                pollyContext = null;
+                linkedCts = null;
+                return AwaitSlow(valueTask, slowContext, slowCts, effectiveContext.PolicyName);
+            }
+
+            var outcome = valueTask.Result;
+            if (outcome.Exception != null)
+            {
+                RethrowTranslated(outcome.Exception, effectiveContext.PolicyName);
+            }
+
+            return new ValueTask<TResult>(outcome.Result!);
         }
         finally
         {
-            PollyContextAdapter.Return(pollyContext);
+            if (pollyContext != null)
+            {
+                PollyContextAdapter.Return(pollyContext);
+            }
+
+            linkedCts?.Dispose();
+        }
+
+        static async ValueTask<TResult> AwaitSlow(
+            ValueTask<global::Polly.Outcome<TResult>> task,
+            global::Polly.ResilienceContext pCtx,
+            CancellationTokenSource? cts,
+            string policyName)
+        {
+            global::Polly.Outcome<TResult> outcome;
+            try
+            {
+                outcome = await task.ConfigureAwait(false);
+            }
+            finally
+            {
+                PollyContextAdapter.Return(pCtx);
+                cts?.Dispose();
+            }
+
+            if (outcome.Exception != null)
+            {
+                RethrowTranslated(outcome.Exception, policyName);
+            }
+
+            return outcome.Result!;
         }
     }
 
@@ -100,7 +132,144 @@ public sealed class PollyResiliencePipeline<TResult> : IResiliencePipeline<TResu
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(operation);
+
         var context = ResilienceContext.Create(Name, cancellationToken);
         return ExecuteAsync(ctx => operation(ctx.CancellationToken), context, cancellationToken);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Calling this method multiple times is safe and idempotent. Any exceptions thrown while disposing
+    /// tracked resources are rethrown directly when single, or aggregated into an <see cref="AggregateException"/>.
+    /// </remarks>
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        List<Exception>? exceptions = null;
+        if (_disposables != null)
+        {
+            for (var i = 0; i < _disposables.Count; i++)
+            {
+                try
+                {
+                    _disposables[i].Dispose();
+                }
+                catch (Exception ex)
+                {
+                    (exceptions ??= new List<Exception>()).Add(ex);
+                }
+            }
+        }
+
+        PollyResiliencePipeline.ThrowAggregatedIfNeeded(exceptions);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Calling this method multiple times is safe and idempotent. Any exceptions thrown while asynchronously
+    /// disposing tracked resources are rethrown directly when single, or aggregated into an <see cref="AggregateException"/>.
+    /// </remarks>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        List<Exception>? exceptions = null;
+        if (_disposables != null)
+        {
+            for (var i = 0; i < _disposables.Count; i++)
+            {
+                try
+                {
+                    if (_disposables[i] is IAsyncDisposable asyncDisposable)
+                    {
+                        await asyncDisposable.DisposeAsync().ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        _disposables[i].Dispose();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    (exceptions ??= new List<Exception>()).Add(ex);
+                }
+            }
+        }
+
+        PollyResiliencePipeline.ThrowAggregatedIfNeeded(exceptions);
+    }
+
+    private static Exception TranslateException(Exception ex, string policyName)
+    {
+        if (ex is TimeoutRejectedException or IsolatedCircuitException or BrokenCircuitException or RateLimiterRejectedException)
+        {
+            return PollyExceptionTranslator.Translate(ex, policyName);
+        }
+
+        return ex;
+    }
+
+    private static void RethrowTranslated(Exception ex, string policyName)
+    {
+        ExceptionDispatchInfo.Capture(TranslateException(ex, policyName)).Throw();
+    }
+
+    internal readonly struct ExecutionState
+    {
+        public readonly ResilienceContext Context;
+        public readonly Func<ResilienceContext, ValueTask<TResult>> Operation;
+
+        public ExecutionState(ResilienceContext context, Func<ResilienceContext, ValueTask<TResult>> operation)
+        {
+            Context = context;
+            Operation = operation;
+        }
+    }
+
+    internal static readonly Func<global::Polly.ResilienceContext, ExecutionState, ValueTask<global::Polly.Outcome<TResult>>> s_callback =
+        static (pCtx, state) =>
+        {
+            var ecoCtx = PollyContextAdapter.GetEcosystemContext(pCtx) ?? state.Context;
+            var executionContext = ecoCtx.WithCancellationToken(pCtx.CancellationToken);
+
+            var scope = ResilienceExecutionContextScope.SetCurrentToken(executionContext.CancellationToken);
+            try
+            {
+                var vt = state.Operation(executionContext);
+                if (vt.IsCompletedSuccessfully)
+                {
+                    return new ValueTask<global::Polly.Outcome<TResult>>(global::Polly.Outcome.FromResult(vt.Result));
+                }
+
+                return AwaitSlow(vt);
+            }
+            catch (Exception ex)
+            {
+                return new ValueTask<global::Polly.Outcome<TResult>>(global::Polly.Outcome.FromException<TResult>(ex));
+            }
+            finally
+            {
+                scope.Dispose();
+            }
+
+            static async ValueTask<global::Polly.Outcome<TResult>> AwaitSlow(ValueTask<TResult> task)
+            {
+                try
+                {
+                    var result = await task.ConfigureAwait(false);
+                    return global::Polly.Outcome.FromResult(result);
+                }
+                catch (Exception ex)
+                {
+                    return global::Polly.Outcome.FromException<TResult>(ex);
+                }
+            }
+        };
 }

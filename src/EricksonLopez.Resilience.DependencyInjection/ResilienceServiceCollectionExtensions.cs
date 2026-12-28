@@ -1,5 +1,6 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Diagnostics.CodeAnalysis;
 using EricksonLopez.Resilience.Builder;
 using EricksonLopez.Resilience.Classification;
 using EricksonLopez.Resilience.Policies;
@@ -22,7 +23,7 @@ public static class ResilienceServiceCollectionExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configure">An optional configuration delegate for registering initial policies.</param>
     /// <returns>The service collection for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
     public static IServiceCollection AddEricksonLopezResilience(
         this IServiceCollection services,
         Action<ResilienceOptions>? configure = null)
@@ -58,6 +59,12 @@ public static class ResilienceServiceCollectionExtensions
                 registry.Register(named.Name, pipeline);
             }
 
+            // Compile all named typed delegate pipelines
+            foreach (var typedReg in sp.GetServices<ITypedPolicyRegistration>())
+            {
+                typedReg.CompileAndRegister(registry, sp);
+            }
+
             return registry;
         });
 
@@ -80,6 +87,11 @@ public static class ResilienceServiceCollectionExtensions
             {
                 services.AddSingleton(reg);
             }
+            foreach (var typedReg in options.TypedRegistrations)
+            {
+                services.AddSingleton<ITypedPolicyRegistration>(typedReg);
+                typedReg.RegisterServices(services);
+            }
         }
 
         return services;
@@ -91,8 +103,8 @@ public static class ResilienceServiceCollectionExtensions
     /// <typeparam name="TPolicy">The type of the resilience policy.</typeparam>
     /// <param name="services">The service collection.</param>
     /// <returns>The service collection for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/></exception>
-    public static IServiceCollection AddResiliencePolicy<[System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TPolicy>(this IServiceCollection services)
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> is <see langword="null"/>.</exception>
+    public static IServiceCollection AddResiliencePolicy<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TPolicy>(this IServiceCollection services)
         where TPolicy : class, IResiliencePolicy
     {
         services.AddEricksonLopezResilience();
@@ -108,8 +120,8 @@ public static class ResilienceServiceCollectionExtensions
     /// <param name="policyName">The unique policy name.</param>
     /// <param name="configure">The builder configuration action.</param>
     /// <returns>The service collection for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is <see langword="null"/></exception>
-    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
     public static IServiceCollection AddResiliencePolicy(
         this IServiceCollection services,
         string policyName,
@@ -131,8 +143,8 @@ public static class ResilienceServiceCollectionExtensions
     /// <param name="policyName">The unique policy name.</param>
     /// <param name="configure">The builder configuration action that provides <see cref="IServiceProvider"/>.</param>
     /// <returns>The service collection for method chaining.</returns>
-    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is <see langword="null"/></exception>
-    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
     public static IServiceCollection AddResiliencePolicy(
         this IServiceCollection services,
         string policyName,
@@ -143,6 +155,56 @@ public static class ResilienceServiceCollectionExtensions
 
         services.AddEricksonLopezResilience();
         services.AddSingleton(new NamedPolicyRegistration(policyName, configure));
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers a named strongly-typed resilience pipeline configured via an action delegate and compiles it into the runtime pipeline registry.
+    /// </summary>
+    /// <typeparam name="TResult">The result type returned by the resilience pipeline.</typeparam>
+    /// <param name="services">The service collection.</param>
+    /// <param name="policyName">The unique policy name.</param>
+    /// <param name="configure">The builder configuration action.</param>
+    /// <returns>The service collection for method chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
+    public static IServiceCollection AddResiliencePipeline<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(
+        this IServiceCollection services,
+        string policyName,
+        Action<ResiliencePipelineBuilder<TResult>> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var registration = new NamedTypedPolicyRegistration<TResult>(policyName, configure);
+
+        services.AddEricksonLopezResilience();
+        services.AddSingleton<ITypedPolicyRegistration>(registration);
+        registration.RegisterServices(services);
+
+        return services;
+    }
+
+    /// <summary>
+    /// Registers a named strongly-typed resilience pipeline configured via an action delegate providing access to <see cref="IServiceProvider"/> and compiles it into the runtime pipeline registry.
+    /// </summary>
+    /// <typeparam name="TResult">The result type returned by the resilience pipeline.</typeparam>
+    /// <param name="services">The service collection.</param>
+    /// <param name="policyName">The unique policy name.</param>
+    /// <param name="configure">The builder configuration action that provides <see cref="IServiceProvider"/>.</param>
+    /// <returns>The service collection for method chaining.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="services"/> or <paramref name="configure"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
+    public static IServiceCollection AddResiliencePipeline<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.All)] TResult>(
+        this IServiceCollection services,
+        string policyName,
+        Action<ResiliencePipelineBuilder<TResult>, IServiceProvider> configure)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        var registration = new NamedTypedPolicyRegistration<TResult>(policyName, configure);
+
+        services.AddEricksonLopezResilience();
+        services.AddSingleton<ITypedPolicyRegistration>(registration);
+        registration.RegisterServices(services);
 
         return services;
     }

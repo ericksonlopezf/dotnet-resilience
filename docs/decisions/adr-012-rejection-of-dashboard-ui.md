@@ -14,7 +14,7 @@ Some resilience libraries (notably Netflix Hystrix and early Steeltoe implementa
 
 Rationale:
 1. **Wrong Abstraction Layer**: A dashboard UI is a visualization and infrastructure concern, not a resilience mechanism. Embedding it in a library conflates the library's responsibility and dramatically increases its surface area.
-2. **OpenTelemetry Supersedes It**: All resilience events emit structured OTel metrics (`ResilienceMeter`) and distributed tracing spans (`ResilienceActivitySource`). Any OTel-compatible backend (Prometheus + Grafana, Azure Monitor, Datadog, Jaeger) provides a richer dashboard than any bundled UI.
+2. **OpenTelemetry Supersedes It**: Implemented in `EricksonLopez.Resilience.OpenTelemetry` (`ResilienceMeter` and `ResilienceActivitySource`; see `ADR-008`), all resilience events emit structured OTel metrics and distributed tracing spans. Any OTel-compatible backend (Prometheus + Grafana, Azure Monitor, Datadog, Jaeger) provides a richer dashboard than any bundled UI.
 3. **Maintenance Cost**: A proprietary dashboard UI requires frontend development, security review, web infrastructure, and long-term maintenance — disproportionate to the value it adds when industry-standard observability tooling already exists.
 4. **Multi-Tenant Metrics Already Available**: The `tenantId` tag on all metrics allows building per-tenant dashboards in any OTel backend without custom UI code.
 

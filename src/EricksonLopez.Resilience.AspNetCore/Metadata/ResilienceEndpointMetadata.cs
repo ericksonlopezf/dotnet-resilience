@@ -12,7 +12,7 @@ public sealed class ResilienceEndpointMetadata
     /// Initializes a new instance of the <see cref="ResilienceEndpointMetadata"/> class.
     /// </summary>
     /// <param name="policyName">The name of the resilience policy.</param>
-    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace</exception>
+    /// <exception cref="ArgumentException"><paramref name="policyName"/> is <see langword="null"/> or whitespace.</exception>
     public ResilienceEndpointMetadata(string policyName)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policyName);
@@ -23,4 +23,7 @@ public sealed class ResilienceEndpointMetadata
     /// Gets the name of the resilience policy.
     /// </summary>
     public string PolicyName { get; }
+
+    /// <inheritdoc />
+    public override string ToString() => PolicyName;
 }

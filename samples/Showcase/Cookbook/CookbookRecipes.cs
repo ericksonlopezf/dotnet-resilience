@@ -26,12 +26,6 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Cookbook;
 
-/// <summary>
-/// Provides official enterprise recipe demonstrations for production scenarios.
-/// </summary>
-/// <remarks>
-/// Each recipe illustrates solutions, configurations, best practices, and common pitfalls.
-/// </remarks>
 [SuppressMessage("Minor Code Smell", "S1075:URIs should not be hardcoded", Justification = "Showcase sample URI")]
 public static class CookbookRecipes
 {
@@ -39,10 +33,6 @@ public static class CookbookRecipes
     private const string SectionDivider = "--------------------------------------------------------------------------------";
     private const string HeaderDivider = "\n--------------------------------------------------------------------------------";
 
-    /// <summary>
-    /// Executes all cookbook recipe demonstrations sequentially.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunAllAsync()
     {
         Console.WriteLine(MainDivider);
@@ -75,10 +65,6 @@ public static class CookbookRecipes
     }
 
     #region Recipe 1
-    /// <summary>
-    /// Executes Recipe 1 demonstrating automatic retry of transient errors with Result types.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe1ResultRetryAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -130,10 +116,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 2
-    /// <summary>
-    /// Executes Recipe 2 demonstrating cascading failure prevention with circuit breakers and fallback.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe2CircuitBreakerFallbackAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -196,10 +178,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 3
-    /// <summary>
-    /// Executes Recipe 3 demonstrating transactional boundary and idempotency preservation across retries.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe3TransactionAndIdempotencyAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -249,10 +227,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 4
-    /// <summary>
-    /// Executes Recipe 4 demonstrating resilient pipeline behavior integration with mediator requests.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe4MediatorResilienceAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -300,10 +274,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 5
-    /// <summary>
-    /// Executes Recipe 5 demonstrating typed HTTP client configuration with resilient delegating handlers and OpenTelemetry.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe5ResilientHttpClientAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -335,10 +305,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 6
-    /// <summary>
-    /// Executes Recipe 6 demonstrating reusable strongly-typed resilience policy definitions.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe6TypedPolicyAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -375,10 +341,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 7
-    /// <summary>
-    /// Executes Recipe 7 demonstrating sliding window rate limiting and traffic throttling.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe7SlidingWindowRateLimitingAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -420,10 +382,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 8
-    /// <summary>
-    /// Executes Recipe 8 demonstrating strongly-typed fallback pipelines with custom fallback action generation.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe8TypedFallbackPipelineAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -436,12 +394,6 @@ public static class CookbookRecipes
         PollyResilienceRegistration.RegisterTypedPipeline<string>();
 
         var builder = new ResiliencePipelineBuilder<string>("user-profile-query-policy")
-            .AddTimeout(TimeSpan.FromSeconds(2))
-            .AddRetry(opt =>
-            {
-                opt.MaxRetryAttempts = 1;
-                opt.Delay = TimeSpan.FromMilliseconds(50);
-            })
             .AddFallback(opt =>
             {
                 opt.FallbackAction = ctx =>
@@ -449,6 +401,12 @@ public static class CookbookRecipes
                     Console.WriteLine($"    [Recipe 8 - Fallback] Operation '{ctx.Context.OperationName}' failed with {ctx.Exception?.GetType().Name}. Returning default anonymous profile.");
                     return ValueTask.FromResult("Anonymous Guest User Profile [Degraded Mode]");
                 };
+            })
+            .AddTimeout(TimeSpan.FromSeconds(2))
+            .AddRetry(opt =>
+            {
+                opt.MaxRetryAttempts = 1;
+                opt.Delay = TimeSpan.FromMilliseconds(50);
             });
 
         var pipeline = builder.Build();
@@ -469,10 +427,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 9
-    /// <summary>
-    /// Executes Recipe 9 demonstrating configuration-driven dynamic policy setup via configuration sections.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe9ConfigurationDrivenResilienceAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -519,10 +473,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 10
-    /// <summary>
-    /// Executes Recipe 10 demonstrating speculative parallel hedging for idempotent queries.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe10SpeculativeParallelHedgingAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -566,10 +516,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 11
-    /// <summary>
-    /// Executes Recipe 11 demonstrating handling of rate limiter quota exhaustion with retry-after metadata.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe11RateLimitRejectedExceptionAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -620,10 +566,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 12
-    /// <summary>
-    /// Executes Recipe 12 demonstrating the behavior and configuration of all backoff strategy variants.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe12BackoffTypeVariantsAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -692,10 +634,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 13
-    /// <summary>
-    /// Executes Recipe 13 demonstrating the configuration of all rate limiter algorithm variants.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe13RateLimiterTypeVariantsAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -734,10 +672,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 14
-    /// <summary>
-    /// Executes Recipe 14 demonstrating immutable builder chaining for resilience contexts.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static ValueTask RunRecipe14ImmutableContextChainingAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -768,10 +702,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 15
-    /// <summary>
-    /// Executes Recipe 15 demonstrating advanced fallback strategy options including custom callbacks and predicates.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe15FallbackOptionsAdvancedAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -832,10 +762,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 16
-    /// <summary>
-    /// Executes Recipe 16 demonstrating direct options object overloads for rate limiter and hedging strategies.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe16DirectOptionsObjectOverloadsAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -907,10 +833,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 17
-    /// <summary>
-    /// Executes Recipe 17 demonstrating dynamic policy configuration using dependency injection service resolution.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe17ServiceProviderConfigAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -958,10 +880,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 18
-    /// <summary>
-    /// Executes Recipe 18 demonstrating privacy-compliant distributed tracing via exception message sanitization.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe18ExceptionSanitizationAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -1000,10 +918,6 @@ public static class CookbookRecipes
     #endregion
 
     #region Recipe 19
-    /// <summary>
-    /// Executes Recipe 19 demonstrating active-active speculative hedging with custom action generation.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
     public static async ValueTask RunRecipe19HedgedActionGeneratorAsync()
     {
         Console.WriteLine(HeaderDivider);
@@ -1026,7 +940,7 @@ public static class CookbookRecipes
                     Console.WriteLine($"    [Recipe 19 - Hedge] Spawning speculative request to Secondary Cluster (Attempt #{ctx.AttemptNumber})...");
                     return async () =>
                     {
-                        await Task.Delay(10);
+                        await Task.Delay(10, ctx.ResilienceContext.CancellationToken);
                         return "Response from Secondary Cluster (us-east-2)";
                     };
                 };

@@ -19,25 +19,25 @@ If an application blindly re-attempts the database `UPDATE` with stale in-memory
 ```mermaid
 sequenceDiagram
     autonumber
-    participant RetryLoop as Resilience Pipeline
-    participant Service as Application Service
-    participant Repo as Aggregate Repository / DB
+    participant RetryLoop as "Resilience Pipeline"
+    participant Service as "Application Service"
+    participant Repo as "Aggregate Repository / DB"
 
-    Note over RetryLoop, Repo: Attempt 1
-    RetryLoop->>Service: Execute Attempt 1
-    Service->>Repo: 1. Read Latest Aggregate (Version = 1)
-    Service->>Service: 2. Apply Domain Mutation
-    Service->>Repo: 3. Commit with Expected Version = 1
-    Repo-->>Service: Concurrency Conflict! (Version was bumped to 2 by another thread)
-    Service-->>RetryLoop: ConcurrencyConflictException
+    Note over RetryLoop, Repo: "Attempt 1"
+    RetryLoop->>Service: "Execute Attempt 1"
+    Service->>Repo: "1. Read Latest Aggregate (Version = 1)"
+    Service->>Service: "2. Apply Domain Mutation"
+    Service->>Repo: "3. Commit with Expected Version = 1"
+    Repo-->>Service: "Concurrency Conflict! (Version was bumped to 2 by another thread)"
+    Service-->>RetryLoop: "ConcurrencyConflictException"
 
-    Note over RetryLoop, Repo: Attempt 2 (Retry)
-    RetryLoop->>Service: Execute Attempt 2
-    Service->>Repo: 1. Re-read Fresh Aggregate (Version = 2)
-    Service->>Service: 2. Re-apply Domain Mutation
-    Service->>Repo: 3. Commit with Expected Version = 2
-    Repo-->>Service: Success (Version = 3)
-    Service-->>RetryLoop: Result.Success
+    Note over RetryLoop, Repo: "Attempt 2 (Retry)"
+    RetryLoop->>Service: "Execute Attempt 2"
+    Service->>Repo: "1. Re-read Fresh Aggregate (Version = 2)"
+    Service->>Service: "2. Re-apply Domain Mutation"
+    Service->>Repo: "3. Commit with Expected Version = 2"
+    Repo-->>Service: "Success (Version = 3)"
+    Service-->>RetryLoop: "Result.Success"
 ```
 
 ---
@@ -45,6 +45,7 @@ sequenceDiagram
 ## Code Example
 
 ```csharp
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using EricksonLopez.Resilience;
@@ -52,14 +53,14 @@ using EricksonLopez.Result;
 
 public sealed class AccountService(IResilienceExecutor executor, IAccountRepository accountRepository)
 {
-    public async ValueTask<Result<bool>> DebitAccountAsync(Guid accountId, decimal amount, CancellationToken ct)
+    public async ValueTask<Result<bool>> DebitAccountAsync(Guid accountId, decimal amount, CancellationToken cancellationToken)
     {
         return await executor.ExecuteAsync(
             "account-debit-policy",
-            async ctx =>
+            async ct =>
             {
                 // 1. MUST re-read the fresh aggregate version inside the retry delegate
-                var account = await accountRepository.GetByIdAsync(accountId, ctx.CancellationToken);
+                var account = await accountRepository.GetByIdAsync(accountId, ct);
                 if (account is null)
                 {
                     return Result<bool>.Failure(Error.NotFound("Account.NotFound", "Account does not exist."));
@@ -73,9 +74,9 @@ public sealed class AccountService(IResilienceExecutor executor, IAccountReposit
                 }
 
                 // 3. Commit to database with version check
-                return await accountRepository.UpdateAsync(account, ctx.CancellationToken);
+                return await accountRepository.UpdateAsync(account, ct);
             },
-            ct);
+            cancellationToken);
     }
 }
 ```

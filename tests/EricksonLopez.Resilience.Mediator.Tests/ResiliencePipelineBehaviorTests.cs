@@ -246,4 +246,122 @@ public sealed class ResiliencePipelineBehaviorTests
         mockExecutor.LastContext.OperationName.Should().Be(nameof(ResilientCommand));
         mockExecutor.LastContext.CancellationToken.Should().Be(cts.Token);
     }
+
+    [Fact]
+    public async Task Handle_WhenRequestIsResilient_PropagatesCancellationTokenToAmbientScope()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var registry = new ResiliencePipelineRegistry();
+        var builder = new ResiliencePipelineBuilder("ambient-token-policy");
+        var pipeline = PollyPipelineBuilderTranslator.TranslateAndBuild(builder);
+        registry.Register("ambient-token-policy", pipeline);
+
+        var executor = new PollyResilienceExecutor(registry);
+        var behavior = new ResiliencePipelineBehavior<ResilientCommand, Result<string>>(executor);
+
+        CancellationToken observedToken = default;
+        var command = new ResilientCommand("ambient-token-policy");
+        var next = new CountingMockNext(() =>
+        {
+            observedToken = ResilienceExecutionContextScope.CurrentToken;
+            return ValueTask.FromResult(Result<string>.Success("TokenCaptured"));
+        });
+
+        // Act
+        var response = await behavior.Handle(command, next, cts.Token);
+
+        // Assert
+        response.IsSuccess.Should().BeTrue();
+        observedToken.Should().Be(cts.Token);
+    }
+
+    [Fact]
+    public async Task Handle_WhenRequestIsNotResilient_PropagatesCallerCancellationTokenToAmbientScope()
+    {
+        // Arrange
+        using var cts = new CancellationTokenSource();
+        var registry = new ResiliencePipelineRegistry();
+        var executor = new PollyResilienceExecutor(registry);
+        var behavior = new ResiliencePipelineBehavior<NonResilientQuery, Result<string>>(executor);
+
+        CancellationToken observedToken = default;
+        var query = new NonResilientQuery();
+        var next = new CountingMockNext(() =>
+        {
+            observedToken = ResilienceExecutionContextScope.CurrentToken;
+            return ValueTask.FromResult(Result<string>.Success("NonResilientTokenCaptured"));
+        });
+
+        // Act
+        var response = await behavior.Handle(query, next, cts.Token);
+
+        // Assert
+        response.IsSuccess.Should().BeTrue();
+        observedToken.Should().Be(cts.Token);
+    }
+
+    [Fact]
+    public async Task Handle_WhenPolicyTimeoutOccurs_CancelsAmbientScopePromptly()
+    {
+        // Arrange
+        var registry = new ResiliencePipelineRegistry();
+        var builder = new ResiliencePipelineBuilder("timeout-ambient-policy");
+        builder.AddTimeout(new TimeoutStrategyOptions
+        {
+            Timeout = TimeSpan.FromMilliseconds(50)
+        });
+        var pipeline = PollyPipelineBuilderTranslator.TranslateAndBuild(builder);
+        registry.Register("timeout-ambient-policy", pipeline);
+
+        var executor = new PollyResilienceExecutor(registry);
+        var behavior = new ResiliencePipelineBehavior<ResilientCommand, Result<string>>(executor);
+
+        var command = new ResilientCommand("timeout-ambient-policy");
+        var cancelledTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var next = new CountingMockNext(async () =>
+        {
+            try
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, ResilienceExecutionContextScope.CurrentToken).ConfigureAwait(false);
+                return Result<string>.Success("ShouldNotComplete");
+            }
+            catch (OperationCanceledException)
+            {
+                cancelledTcs.TrySetResult(true);
+                throw;
+            }
+        });
+
+        // Act & Assert
+        Func<Task> act = async () => await behavior.Handle(command, next, CancellationToken.None);
+        await act.Should().ThrowAsync<ResilienceTimeoutException>();
+        (await cancelledTcs.Task.WaitAsync(TimeSpan.FromSeconds(2))).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Handle_WhenRequestIsNotResilientAndYieldsAsynchronously_CompletesAcrossBothCancelableAndDefaultTokens()
+    {
+        var registry = new ResiliencePipelineRegistry();
+        var executor = new PollyResilienceExecutor(registry);
+        var behavior = new ResiliencePipelineBehavior<NonResilientQuery, Result<string>>(executor);
+        var query = new NonResilientQuery();
+
+        var asyncNext = new CountingMockNext(async () =>
+        {
+            await Task.Yield();
+            return Result<string>.Success("AsyncNonResilient");
+        });
+
+        // 1. Default non-cancelable token slow path
+        var resDefault = await behavior.Handle(query, asyncNext, CancellationToken.None);
+        resDefault.IsSuccess.Should().BeTrue();
+        resDefault.Value.Should().Be("AsyncNonResilient");
+
+        // 2. Cancelable token slow path
+        using var cts = new CancellationTokenSource();
+        var resCancelable = await behavior.Handle(query, asyncNext, cts.Token);
+        resCancelable.IsSuccess.Should().BeTrue();
+        resCancelable.Value.Should().Be("AsyncNonResilient");
+    }
 }

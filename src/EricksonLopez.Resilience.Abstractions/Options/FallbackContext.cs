@@ -14,7 +14,7 @@ public sealed class FallbackContext
     /// <param name="context">The ambient resilience context.</param>
     /// <param name="exception">The exception that triggered the fallback, if any.</param>
     /// <param name="result">The outcome result that triggered the fallback, if any.</param>
-    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/></exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> is <see langword="null"/>.</exception>
     public FallbackContext(
         ResilienceContext context,
         Exception? exception = null,

@@ -72,7 +72,7 @@ public sealed class ResilienceCircuitBreakerHealthCheckTests
     }
 
     [Fact]
-    public async Task CheckHealthAsync_VerifiesDataDictionaryKeysAndValues()
+    public async Task CheckHealthAsync_WhenExecuted_VerifiesDataDictionaryKeysAndValues()
     {
         var check = new ResilienceCircuitBreakerHealthCheck("orders-cb", () => CircuitBreakerState.Closed);
         var result = await check.CheckHealthAsync(new HealthCheckContext());
@@ -136,7 +136,7 @@ public sealed class ResilienceCircuitBreakerHealthCheckTests
     }
 
     [Fact]
-    public void AddCircuitBreakerCheck_RegistersHealthCheckOnServiceCollection()
+    public void AddCircuitBreakerCheck_WhenCalled_RegistersHealthCheckOnServiceCollection()
     {
         var services = new ServiceCollection();
         services.AddLogging();

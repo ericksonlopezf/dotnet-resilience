@@ -15,12 +15,10 @@ public sealed class PassthroughResiliencePipeline<TResult> : IResiliencePipeline
     /// Initializes a new instance of the <see cref="PassthroughResiliencePipeline{TResult}"/> class.
     /// </summary>
     /// <param name="name">The name of the pipeline.</param>
-    /// <remarks>
-    /// For unit testing, construct a named instance directly: <c>new PassthroughResiliencePipeline&lt;TResult&gt;("test")</c>.
-    /// For untyped pipelines, use <see cref="PassthroughResiliencePipeline.Instance"/> instead.
-    /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is <see langword="null"/> or whitespace.</exception>
     public PassthroughResiliencePipeline(string name)
     {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         Name = name;
     }
 
@@ -38,12 +36,19 @@ public sealed class PassthroughResiliencePipeline<TResult> : IResiliencePipeline
         ArgumentNullException.ThrowIfNull(operation);
         ArgumentNullException.ThrowIfNull(context);
 
-        var token = cancellationToken != default ? cancellationToken : context.CancellationToken;
-        token.ThrowIfCancellationRequested();
-        var effectiveContext = cancellationToken != default && cancellationToken != context.CancellationToken
-            ? context.WithCancellationToken(cancellationToken)
-            : context;
-        return operation(effectiveContext);
+        context.CancellationToken.ThrowIfCancellationRequested();
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var effectiveContext = PassthroughResiliencePipeline.ResolveEffectiveContext(context, cancellationToken);
+        var scope = ResilienceExecutionContextScope.SetCurrentToken(effectiveContext.CancellationToken);
+        try
+        {
+            return operation(effectiveContext);
+        }
+        finally
+        {
+            scope.Dispose();
+        }
     }
 
     /// <inheritdoc/>
@@ -53,6 +58,15 @@ public sealed class PassthroughResiliencePipeline<TResult> : IResiliencePipeline
     {
         ArgumentNullException.ThrowIfNull(operation);
         cancellationToken.ThrowIfCancellationRequested();
-        return operation(cancellationToken);
+
+        var scope = ResilienceExecutionContextScope.SetCurrentToken(cancellationToken);
+        try
+        {
+            return operation(cancellationToken);
+        }
+        finally
+        {
+            scope.Dispose();
+        }
     }
 }

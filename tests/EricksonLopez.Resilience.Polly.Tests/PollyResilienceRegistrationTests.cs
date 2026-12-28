@@ -15,7 +15,7 @@ namespace EricksonLopez.Resilience.Polly.Tests;
 public sealed class PollyResilienceRegistrationTests
 {
     [Fact]
-    public void Initialize_RegistersFactoryAndIsIdempotent()
+    public void Initialize_WhenCalled_RegistersFactoryAndIsIdempotent()
     {
         var field = typeof(PollyResilienceRegistration).GetField("_initialized", BindingFlags.NonPublic | BindingFlags.Static)!;
         var syncLock = PollyResilienceRegistration.SyncLock;
@@ -145,7 +145,7 @@ public sealed class PollyResilienceRegistrationTests
     }
 
     [Fact]
-    public void RegisterTypedPipeline_RegistersTypedFactoryAndBuildsTypedPipeline()
+    public void RegisterTypedPipeline_WhenCalled_RegistersTypedFactoryAndBuildsTypedPipeline()
     {
         // Act
         PollyResilienceRegistration.RegisterTypedPipeline<string>();

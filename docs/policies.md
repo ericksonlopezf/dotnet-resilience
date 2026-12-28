@@ -18,7 +18,9 @@ Inherit from `ResiliencePolicy` and implement `Name` and `Configure`:
 
 ```csharp
 using System;
+using EricksonLopez.Resilience;
 using EricksonLopez.Resilience.Builder;
+using EricksonLopez.Resilience.Extensions;
 using EricksonLopez.Resilience.Options;
 using EricksonLopez.Resilience.Policies;
 

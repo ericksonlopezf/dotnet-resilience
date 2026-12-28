@@ -12,17 +12,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides real-world use case demonstrations illustrating production scenarios with Result pattern integration and deterministic classification.
-/// </summary>
-public static class Level3RealUseCases
+public sealed class Level3RealUseCases : ILevel
 {
     private const string PaymentGatewayPolicy = "payment-gateway";
 
-    /// <summary>
-    /// Executes the real-world use cases demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 3;
+
+    public string Title => "Real Use Cases: Result<T> Pattern & Enterprise Resilience";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
+
     public static async ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");

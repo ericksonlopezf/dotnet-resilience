@@ -9,17 +9,16 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides quick-start demonstrations illustrating minimal dependency injection configuration and initial resilience execution.
-/// </summary>
-public static class Level1QuickStart
+public sealed class Level1QuickStart : ILevel
 {
     private const string PolicyName = "quickstart-policy";
 
-    /// <summary>
-    /// Executes the quick-start resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 1;
+
+    public string Title => "Quick Start: Dependency Injection & Initial Execution";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
+
     public static async ValueTask RunAsync()
     {
         Console.WriteLine("================================================================================");

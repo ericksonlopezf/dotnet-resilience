@@ -8,9 +8,13 @@ using System;
 using System.Threading;
 using System.Threading.Tasks;
 using EricksonLopez.Mediator;
+using EricksonLopez.Resilience;
+using EricksonLopez.Resilience.DependencyInjection;
+using EricksonLopez.Resilience.Extensions;
 using EricksonLopez.Resilience.Mediator.Behaviors;
 using EricksonLopez.Resilience.Mediator.Contracts;
 using EricksonLopez.Resilience.Mediator.Extensions;
+using EricksonLopez.Resilience.Options;
 using EricksonLopez.Result;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,7 +28,7 @@ services.AddResiliencePolicy("order-submission-policy", builder =>
         {
             opt.MaxRetryAttempts = 3;
             opt.Delay = TimeSpan.FromMilliseconds(100);
-            opt.BackoffType = Options.BackoffType.ExponentialWithJitter;
+            opt.BackoffType = BackoffType.ExponentialWithJitter;
         });
 });
 

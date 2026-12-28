@@ -198,7 +198,7 @@ public sealed class PassthroughResiliencePipelineTests
     }
 
     [Fact]
-    public async Task TypedPassthroughPipeline_ExecutesWithContextAndToken()
+    public async Task TypedPassthroughPipeline_WhenExecuted_ExecutesWithContextAndToken()
     {
         // Arrange
         var pipeline = new PassthroughResiliencePipeline<string>("typed-passthrough");
@@ -260,7 +260,7 @@ public sealed class PassthroughResiliencePipelineTests
     }
 
     [Fact]
-    public void Instance_HasCorrectDefaultName()
+    public void Instance_WhenAccessed_HasCorrectDefaultName()
     {
         PassthroughResiliencePipeline.Instance.Name.Should().Be("passthrough");
     }

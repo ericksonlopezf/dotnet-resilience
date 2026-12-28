@@ -1,11 +1,14 @@
 // Copyright © Erickson Lopez. MIT License.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using EricksonLopez.Resilience.AspNetCore.Extensions;
+using EricksonLopez.Resilience.AspNetCore.Filters;
 using EricksonLopez.Resilience.AspNetCore.Http;
 using EricksonLopez.Resilience.AspNetCore.Metadata;
 using EricksonLopez.Resilience.DependencyInjection;
@@ -14,23 +17,24 @@ using EricksonLopez.Resilience.OpenTelemetry;
 using EricksonLopez.Resilience.OpenTelemetry.Extensions;
 using EricksonLopez.Resilience.Options;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace EricksonLopez.Resilience.Showcase.Levels;
 
-/// <summary>
-/// Provides extension demonstrations illustrating ASP.NET Core integrations, HttpClient delegating handlers, and OpenTelemetry observability.
-/// </summary>
-public static class Level9Extensions
+public sealed class Level9Extensions : ILevel
 {
     private const string WeatherPolicyName = "http-weather-service";
     private const string ForecastOperation = "FetchForecastAsync";
     private const string SampleTenantId = "TENANT-01";
 
-    /// <summary>
-    /// Executes the extensions resilience demonstration.
-    /// </summary>
-    /// <returns>A value task representing the asynchronous operation.</returns>
+    public int LevelNumber => 9;
+
+    public string Title => "Satellite Packages: ASP.NET Core, HttpClient & OpenTelemetry";
+
+    Task ILevel.RunAsync() => RunAsync().AsTask();
+
     [SuppressMessage("Minor Code Smell", "S1075:URIs should not be hardcoded", Justification = "Showcase sample base URIs")]
     public static async ValueTask RunAsync()
     {
@@ -54,12 +58,17 @@ public static class Level9Extensions
                 .AddCircuitBreaker(cbOpt);
         });
 
-        // 2. Typed HttpClient configuration with resilient Delegating Handler
+        // 2. Typed HttpClient configuration with resilient Delegating Handler + in-memory deterministic primary handler
         services.AddHttpClient("WeatherApi", client =>
         {
             client.BaseAddress = new Uri("https://api.weather.example.com/");
         })
-        .AddResiliencePolicy(WeatherPolicyName);
+        .AddResiliencePolicy(WeatherPolicyName, handlerOptions =>
+        {
+            handlerOptions.MaxBufferSize = ResilienceDelegatingHandlerOptions.DefaultMaxBufferSize;
+            handlerOptions.BufferRequestContent = true;
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new DeterministicTransientHttpHandler());
 
         // 3. Typed HttpClient configuration with Standard Resilience Handler preset
         services.AddHttpClient("PaymentGatewayApi", client =>
@@ -70,9 +79,19 @@ public static class Level9Extensions
         {
             // Fine-tune timeout if necessary
             builder.AddTimeout(TimeSpan.FromSeconds(15));
-        });
+        })
+        .ConfigurePrimaryHttpMessageHandler(() => new DeterministicTransientHttpHandler());
 
-        _ = services.BuildServiceProvider();
+        await using var sp = services.BuildServiceProvider();
+        var httpFactory = sp.GetRequiredService<IHttpClientFactory>();
+        var weatherClient = httpFactory.CreateClient("WeatherApi");
+        using var httpRequest = new HttpRequestMessage(HttpMethod.Post, "forecast")
+        {
+            Content = new StringContent("{\"city\":\"SantoDomingo\"}")
+        };
+        using var httpResponse = await weatherClient.SendAsync(httpRequest, CancellationToken.None);
+        var httpBody = await httpResponse.Content.ReadAsStringAsync();
+        Console.WriteLine($"\n [✓] ResilienceDelegatingHandler executed deterministic HTTP retry: Status={(int)httpResponse.StatusCode}, Body='{httpBody}'");
 
         // 3. OpenTelemetry Instrumentation Demonstration (ActivitySource & Meters)
         Console.WriteLine("\n --- 1. OpenTelemetry Instrumentation ---");
@@ -152,13 +171,80 @@ public static class Level9Extensions
             ResilienceActivitySource.ExceptionSanitizer = previousSanitizer;
         }
 
-        // 2. Minimal API Endpoint Metadata Demonstration
-        Console.WriteLine("\n --- 2. ASP.NET Core Endpoint Metadata (RequireResilience) ---");
+        // 1e. Cardinality Bounds & Payload Enrichment Flags
+        var prevOpTag = ResilienceMeter.IncludeOperationNameTag;
+        var prevMaxOpLen = ResilienceMeter.MaxOperationNameLength;
+        var prevEnrichPayload = ResilienceActivitySource.EnrichWithPayload;
+        try
+        {
+            ResilienceMeter.IncludeOperationNameTag = true;
+            ResilienceMeter.MaxOperationNameLength = 48;
+            ResilienceActivitySource.EnrichWithPayload = true;
+
+            using var payloadActivity = ResilienceActivitySource.StartExecutionActivity(WeatherPolicyName, "EnrichedCall", SampleTenantId);
+            ResilienceActivitySource.AttachRequestPayload(payloadActivity, "{\"apiKey\":\"secret-value\",\"orderId\":10}");
+            ResilienceActivitySource.AttachResponsePayload(payloadActivity, "{\"status\":\"ok\"}");
+            Console.WriteLine($"    [✓] OpenTelemetry cardinality & payload flags verified (MaxLen={ResilienceMeter.MaxOperationNameLength}, Enrich={ResilienceActivitySource.EnrichWithPayload}).");
+        }
+        finally
+        {
+            ResilienceMeter.IncludeOperationNameTag = prevOpTag;
+            ResilienceMeter.MaxOperationNameLength = prevMaxOpLen;
+            ResilienceActivitySource.EnrichWithPayload = prevEnrichPayload;
+        }
+
+        // 2. Minimal API Endpoint Metadata & Endpoint Filter Demonstration
+        Console.WriteLine("\n --- 2. ASP.NET Core Endpoint Metadata & ResilienceEndpointFilter ---");
         var metadata = new ResilienceEndpointMetadata(WeatherPolicyName);
-        Console.WriteLine($"    ResilienceEndpointMetadata configured for endpoint: PolicyName='{metadata.PolicyName}'");
+        Console.WriteLine($"    ResilienceEndpointMetadata configured for endpoint: PolicyName='{metadata.PolicyName}', ToString='{metadata}'");
+
+        var webBuilder = WebApplication.CreateSlimBuilder();
+        webBuilder.Services.AddEricksonLopezResilience();
+        webBuilder.Services.AddResiliencePolicy("minimal-endpoint-policy", b => b.AddTimeout(TimeSpan.FromSeconds(2)));
+        await using var app = webBuilder.Build();
+        RequestDelegate healthDelegate = static ctx =>
+        {
+            ctx.Response.StatusCode = StatusCodes.Status200OK;
+            return Task.CompletedTask;
+        };
+        app.MapGet("/health/resilient", healthDelegate).RequireResilience("minimal-endpoint-policy");
+
+        var filter = new ResilienceEndpointFilter();
+        var endpoint = new RouteEndpoint(
+            _ => Task.CompletedTask,
+            Microsoft.AspNetCore.Routing.Patterns.RoutePatternFactory.Parse("/api/orders/{id}"),
+            0,
+            new EndpointMetadataCollection(new ResilienceEndpointMetadata("minimal-endpoint-policy")),
+            "ShowcaseEndpoint");
+        var httpContext = new DefaultHttpContext { RequestServices = app.Services };
+        httpContext.Request.Method = HttpMethods.Get;
+        httpContext.Request.Path = "/api/orders/42";
+        httpContext.SetEndpoint(endpoint);
+
+        var filterInvocation = new DefaultEndpointFilterInvocationContext(httpContext);
+        var filterResult = await filter.InvokeAsync(filterInvocation, _ => ValueTask.FromResult<object?>("EndpointFilterExecuted"));
+        Console.WriteLine($"    [✓] RouteHandlerBuilder.RequireResilience & ResilienceEndpointFilter.InvokeAsync verified: '{filterResult}'");
 
         Console.WriteLine("\n [✓] Level 9 Completed successfully.");
         Console.WriteLine("--------------------------------------------------------------------------------\n");
-        await Task.CompletedTask;
+    }
+
+    private sealed class DeterministicTransientHttpHandler : HttpMessageHandler
+    {
+        private int _calls;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var attempt = Interlocked.Increment(ref _calls);
+            if (attempt == 1)
+            {
+                throw new HttpRequestException("Simulated transient gateway error", null, HttpStatusCode.ServiceUnavailable);
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("Forecast: Sunny 28C")
+            });
+        }
     }
 }
