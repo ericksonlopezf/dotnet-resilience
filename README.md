@@ -848,7 +848,7 @@ The repository enforces industry-leading software engineering quality standards:
 
 | Method | Mean (`baseline.json`) | Allocated | Actual Configured Pipeline |
 |---|---:|---:|---|
-| `DirectPollyExecution` | **114.25 ns** | **0 B** | Raw Polly v8 `ResiliencePipeline.Empty` baseline |
+| `DirectPollyExecution` | **114.25 ns** | **0 B** | Raw Polly v8.9.1 `ResiliencePipeline.Empty` baseline |
 | `PermittedExecution` *(RateLimiter)* | **122.34 ns** | **40 B** | Sliding-window rate limiter permit path |
 | `EcosystemPipelineExecution` | **143.75 ns** | **264 B** | 30s Timeout pipeline (`CancellationTokenSource` allocation) |
 | `SuccessfulPathWithRetryPolicy` | **151.41 ns** | **24 B** | Retry healthy fast-path (`ExecutionState` / Polly) |
@@ -918,7 +918,7 @@ flowchart TD
     subgraph Infrastructure ["Infrastructure Layer (EricksonLopez.Resilience.Polly - L4)"]
         PollyAdapter["PollyResiliencePipeline"]
         PollyTranslator["PollyPipelineBuilderTranslator"]
-        PollyEngine["Polly v8.8 Core Engine"]
+        PollyEngine["Polly v8.9.1 Core Engine"]
     end
 
     API --> DelegatingHandler

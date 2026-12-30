@@ -77,7 +77,7 @@ services.AddHttpClient("resilient-upload")
 
 ### 3. BC-012 — OpenTelemetry Exception Message Sanitization
 
-`ResilienceActivitySource.RecordException` now scrubs passwords, secrets, and bearer tokens via `DefaultSanitize` whenever `ResilienceActivitySource.ExceptionSanitizer` is `null`. If your telemetry pipeline already applies custom redaction and requires overriding this formatter, set `ResilienceActivitySource.ExceptionSanitizer` at startup.
+`ResilienceActivitySource.ExceptionSanitizer` is annotated `[AllowNull]` and coerces `null` assignments to `DefaultSanitize`. Furthermore, `ResilienceActivitySource.RecordException` **always** runs `SanitizeString(...)` on the returned `(Message, StackTrace)` tuple post-sanitizer—even when a custom `ExceptionSanitizer` delegate is supplied—preventing accidental credential or bearer-token leaks onto OpenTelemetry spans.
 
 ### 4. Upgrading `EricksonLopez.Result` (v4.0.0) and `EricksonLopez.Mediator` (v3.0.0)
 

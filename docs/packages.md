@@ -42,31 +42,31 @@ All production and test dependency versions are centrally managed in [`Directory
 |---|---|---|
 | `EricksonLopez.Result` | `4.0.0` | `EricksonLopez.Resilience` (Core) |
 | `EricksonLopez.Mediator` | `3.0.0` | `EricksonLopez.Resilience.Mediator` |
-| `Polly.Core` | `8.8.0` | `EricksonLopez.Resilience.Polly` (L4 only) |
-| `Polly.RateLimiting` | `8.8.0` | `EricksonLopez.Resilience.Polly` (L4 only) |
-| `System.Threading.RateLimiting` | `10.0.12` | `EricksonLopez.Resilience.Abstractions`, `EricksonLopez.Resilience.Polly` |
-| `Microsoft.Extensions.DependencyInjection.Abstractions` | `10.0.16` | `DependencyInjection`, `Mediator` |
-| `Microsoft.Extensions.Configuration.Abstractions` | `10.0.12` | `DependencyInjection` |
-| `Microsoft.Extensions.Options` | `10.0.12` | `DependencyInjection` |
-| `Microsoft.Extensions.Logging.Abstractions` | `10.0.12` | `DependencyInjection`, `Polly` |
+| `Polly.Core` | `8.9.1` | `EricksonLopez.Resilience.Polly` (L4 only) |
+| `Polly.RateLimiting` | `8.9.1` | `EricksonLopez.Resilience.Polly` (L4 only) |
+| `System.Threading.RateLimiting` | `11.0.1` | `EricksonLopez.Resilience.Abstractions`, `EricksonLopez.Resilience.Polly` |
+| `Microsoft.Extensions.DependencyInjection.Abstractions` | `11.0.1` | `DependencyInjection`, `Mediator` |
+| `Microsoft.Extensions.Configuration.Abstractions` | `11.0.1` | `DependencyInjection` |
+| `Microsoft.Extensions.Options` | `11.0.1` | `DependencyInjection` |
+| `Microsoft.Extensions.Logging.Abstractions` | `11.0.1` | `DependencyInjection`, `Polly` |
 | `Microsoft.AspNetCore.App` *(FrameworkReference)* | `.NET 10 SDK` | `EricksonLopez.Resilience.AspNetCore` *(provides Minimal API, HealthChecks, and `Microsoft.Extensions.Http` contracts)* |
-| `OpenTelemetry.Api` | `1.19.1` | `OpenTelemetry` |
-| `Microsoft.SourceLink.GitHub` | `10.0.401` | All production packages |
+| `OpenTelemetry.Api` | `1.22.0` | `OpenTelemetry` |
+| `Microsoft.SourceLink.GitHub` | `11.0.101` | All production packages |
 
-> **CPM Entries for Tests & Benchmarks**: `Directory.Packages.props` also pins `Microsoft.Extensions.DependencyInjection` (`10.0.16`), `Microsoft.Extensions.Configuration` (`10.0.12`), `Microsoft.Extensions.Logging` (`10.0.11`), `Microsoft.Extensions.Http` (`10.0.12`), and `Microsoft.AspNetCore.Http.Abstractions` (`2.3.13`) for test/benchmark projects and legacy compatibility pinning without direct `src/` package references.
+> **CPM Entries for Tests & Benchmarks**: `Directory.Packages.props` also pins `Microsoft.Extensions.DependencyInjection` (`11.0.1`), `Microsoft.Extensions.Configuration` (`11.0.1`), `Microsoft.Extensions.Logging` (`10.0.11`), `Microsoft.Extensions.Http` (`11.0.1`), and `Microsoft.AspNetCore.Http.Abstractions` (`2.3.15`) for test/benchmark projects and legacy compatibility pinning without direct `src/` package references.
 
 ### Test & Benchmark Dependencies
 
 | Package | Pinned Version | Used By |
 |---|---|---|
-| `Microsoft.NET.Test.Sdk` | `18.10.1` | All test projects |
+| `Microsoft.NET.Test.Sdk` | `18.13.0` | All test projects |
 | `xunit` | `2.9.3` | All test projects |
-| `xunit.runner.visualstudio` | `4.0.0` | All test projects |
+| `xunit.runner.visualstudio` | `4.0.2` | All test projects |
 | `AwesomeAssertions` | `9.6.0` | All test projects |
 | `NSubstitute` | `6.2.0` | Unit test projects |
-| `coverlet.collector` | `10.0.1` | All test projects (coverage) |
+| `coverlet.collector` | `10.1.1` | All test projects (coverage) |
 | `BenchmarkDotNet` | `0.15.8` | Benchmarks project |
-| `FsCheck.Xunit` | `3.0.0` | Property-based testing |
+| `FsCheck.Xunit` | `3.6.1` | Property-based testing |
 
 ---
 

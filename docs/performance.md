@@ -20,7 +20,7 @@ High-throughput systems require that the resilience abstraction adds minimal CPU
 
 | Benchmark Method | Mean (`baseline.json`) | Gen0 / Allocated | Actual Configured Pipeline |
 |---|---:|---:|---|
-| `DirectPollyExecution` | **114.25 ns** | **0 B** | Raw Polly v8.8 `ResiliencePipeline.Empty` baseline |
+| `DirectPollyExecution` | **114.25 ns** | **0 B** | Raw Polly v8.9.1 `ResiliencePipeline.Empty` baseline |
 | `PermittedExecution` *(RateLimiter)* | **122.34 ns** | **40 B** | Sliding-window rate limiter permit path |
 | `EcosystemPipelineExecution` | **143.75 ns** | **264 B** | `AddTimeout(30s)` pipeline (linked `CancellationTokenSource`) |
 | `SuccessfulPathWithRetryPolicy` | **151.41 ns** | **24 B** | Healthy retry fast-path (`ExecutionState` / Polly) |

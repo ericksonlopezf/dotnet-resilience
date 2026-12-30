@@ -82,11 +82,10 @@ Stryker is configured across 7 dedicated configuration files matching each packa
    - `Basic`: Core packages (`core`, `abstractions`)
    - `Standard`: Core + primary adapters (`core`, `abstractions`, `polly`, `mediator`)
    - `Advanced`: Full suite across all 7 packages.
-4. **Single Source of Truth Thresholds**:
+4. **Single Source of Truth Thresholds (`stryker-*-config.json`)**:
    - `break = 95`: Hard failure threshold. Exit code `1` if `< 95%`.
-   - `warn = 95`: Warning threshold (`95% - 97.99%` is `🟠 WARNING`).
-   - `low = 98`: Low threshold (`98% - 99.99%` is `🟡 LOW`).
-   - `high = 100`: `✅ HIGH`.
+   - `low = 98`: Low threshold (`95% - 99.99%` below target band).
+   - `high = 100`: Target high threshold (`100%`).
 5. **Release Gate Validation (`publish.yml`)**:
    - Before publishing to NuGet, the release pipeline queries the commit status of the commit SHA being released using [`scripts/verify-mutation-gate.js`](../scripts/verify-mutation-gate.js).
    - If `mutation score >= 95%` -> Release is permitted.
